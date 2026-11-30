@@ -30,6 +30,8 @@ h3 {
   font-family: Tahoma, "Noto Sans Devanagari", Verdana, "Segoe UI", sans-serif;
   font-feature-settings: normal;
   letter-spacing: normal;
+  /* Scale the whole home page to 110% (text, spacing, cards) */
+  zoom: 1.1;
 }
 
 /* Admin portal: Tahoma throughout, justified body text */
