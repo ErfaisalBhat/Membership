@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { ApiError, api } from "../api/client";
 import { formatDate, todayISO } from "../shared/format";
+import { digitsOnly } from "../shared/inputRules";
+import DateInput from "../ui/DateInput";
 import { Alert, Field, buttonClass, inputClass } from "../ui/form";
 
 export default function RenewPanel({ member, config, onDone }) {
@@ -45,7 +47,14 @@ export default function RenewPanel({ member, config, onDone }) {
       {error && <Alert>{error}</Alert>}
       <div className="grid grid-cols-2 gap-3">
         <Field label="Amount (₹)" htmlFor="r-amount" required error={errors["payment.amount"]}>
-          <input id="r-amount" type="number" min="0" className={inputClass(errors["payment.amount"])} value={form.amount} onChange={set("amount")} />
+          <input
+            id="r-amount"
+            inputMode="numeric"
+            maxLength={7}
+            className={inputClass(errors["payment.amount"])}
+            value={form.amount}
+            onChange={(e) => set("amount")({ target: { value: digitsOnly(e.target.value, 7) } })}
+          />
         </Field>
         <Field label="Mode" htmlFor="r-mode" required error={errors["payment.mode"]}>
           <select id="r-mode" className={inputClass(errors["payment.mode"])} value={form.mode} onChange={set("mode")}>
@@ -59,7 +68,14 @@ export default function RenewPanel({ member, config, onDone }) {
           <input id="r-ref" className={inputClass(errors["payment.reference"])} value={form.reference} onChange={set("reference")} />
         </Field>
         <Field label="Payment date" htmlFor="r-date" required error={errors["payment.date"]}>
-          <input id="r-date" type="date" max={todayISO()} className={inputClass(errors["payment.date"])} value={form.date} onChange={set("date")} />
+          <DateInput
+            id="r-date"
+            max={todayISO()}
+            tooLate="Payment date cannot be in the future."
+            className={inputClass(errors["payment.date"])}
+            value={form.date}
+            onChange={(v) => set("date")({ target: { value: v } })}
+          />
         </Field>
       </div>
       <button type="submit" className={`${buttonClass.primary} w-full`} disabled={busy}>

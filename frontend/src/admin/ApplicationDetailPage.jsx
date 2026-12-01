@@ -4,6 +4,8 @@ import { ApiError, api, apiBlob } from "../api/client";
 import FileViewer from "../ui/FileViewer";
 import { useConfig } from "../api/useConfig";
 import { formatBytes, formatDate, formatMoney, todayISO } from "../shared/format";
+import { digitsOnly } from "../shared/inputRules";
+import DateInput from "../ui/DateInput";
 import StatusBadge from "../ui/StatusBadge";
 import Icon from "../ui/icons";
 import { Alert, Card, Field, Spinner, buttonClass, inputClass } from "../ui/form";
@@ -94,7 +96,14 @@ function RecordPayment({ application, config, onDone }) {
       {error && <Alert>{error}</Alert>}
       <div className="grid grid-cols-2 gap-3">
         <Field label="Amount (₹)" htmlFor="o-amount" required error={errors["payment.amount"]}>
-          <input id="o-amount" type="number" min="0" className={inputClass(errors["payment.amount"])} value={form.amount} onChange={set("amount")} />
+          <input
+            id="o-amount"
+            inputMode="numeric"
+            maxLength={7}
+            className={inputClass(errors["payment.amount"])}
+            value={form.amount}
+            onChange={(e) => set("amount")({ target: { value: digitsOnly(e.target.value, 7) } })}
+          />
         </Field>
         <Field label="Mode" htmlFor="o-mode" required error={errors["payment.mode"]}>
           <select id="o-mode" className={inputClass(errors["payment.mode"])} value={form.mode} onChange={set("mode")}>
@@ -108,7 +117,14 @@ function RecordPayment({ application, config, onDone }) {
           <input id="o-ref" className={inputClass(errors["payment.reference"])} value={form.reference} onChange={set("reference")} />
         </Field>
         <Field label="Payment date" htmlFor="o-date" required error={errors["payment.date"]}>
-          <input id="o-date" type="date" max={todayISO()} className={inputClass(errors["payment.date"])} value={form.date} onChange={set("date")} />
+          <DateInput
+            id="o-date"
+            max={todayISO()}
+            tooLate="Payment date cannot be in the future."
+            className={inputClass(errors["payment.date"])}
+            value={form.date}
+            onChange={(v) => set("date")({ target: { value: v } })}
+          />
         </Field>
       </div>
       <button type="submit" className={`${buttonClass.primary} w-full`} disabled={busy}>

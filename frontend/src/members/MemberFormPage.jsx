@@ -4,6 +4,8 @@ import { ApiError, api } from "../api/client";
 import { typeInfo, useConfig } from "../api/useConfig";
 import { formatMoney, isoDate, todayISO } from "../shared/format";
 import { emptyPerson, setIn } from "../shared/formState";
+import { digitsOnly } from "../shared/inputRules";
+import DateInput from "../ui/DateInput";
 import { Alert, Field, PageHeader, Section, Spinner, buttonClass, inputClass } from "../ui/form";
 import PersonFields from "./PersonFields";
 
@@ -230,7 +232,14 @@ export default function MemberFormPage() {
           )}
           {!isEdit && showRest && (
             <Field label="Date of joining" htmlFor="joinDate" required error={errors.joinDate} hint="Validity is counted from this date.">
-              <input id="joinDate" type="date" max={todayISO()} className={inputClass(errors.joinDate)} value={form.joinDate} onChange={(e) => set("joinDate", e.target.value)} />
+              <DateInput
+                id="joinDate"
+                max={todayISO()}
+                tooLate="Date of joining cannot be in the future."
+                className={inputClass(errors.joinDate)}
+                value={form.joinDate}
+                onChange={(v) => set("joinDate", v)}
+              />
             </Field>
           )}
         </Section>
@@ -243,7 +252,14 @@ export default function MemberFormPage() {
             {!isEdit && !typeInfo(config, type)?.adminOnly && (
               <Section title="Payment received">
                 <Field label="Amount (₹)" htmlFor="payment.amount" required error={errors["payment.amount"]}>
-                  <input id="payment.amount" type="number" min="0" inputMode="numeric" className={inputClass(errors["payment.amount"])} value={form.payment.amount} onChange={(e) => set("payment.amount", e.target.value)} />
+                  <input
+                    id="payment.amount"
+                    inputMode="numeric"
+                    maxLength={7}
+                    className={inputClass(errors["payment.amount"])}
+                    value={form.payment.amount}
+                    onChange={(e) => set("payment.amount", digitsOnly(e.target.value, 7))}
+                  />
                 </Field>
                 <Field label="Payment mode" htmlFor="payment.mode" required error={errors["payment.mode"]}>
                   <select id="payment.mode" className={inputClass(errors["payment.mode"])} value={form.payment.mode} onChange={(e) => set("payment.mode", e.target.value)}>
@@ -257,7 +273,14 @@ export default function MemberFormPage() {
                   <input id="payment.reference" className={inputClass(errors["payment.reference"])} value={form.payment.reference} onChange={(e) => set("payment.reference", e.target.value)} />
                 </Field>
                 <Field label="Payment date" htmlFor="payment.date" required error={errors["payment.date"]}>
-                  <input id="payment.date" type="date" max={todayISO()} className={inputClass(errors["payment.date"])} value={form.payment.date} onChange={(e) => set("payment.date", e.target.value)} />
+                  <DateInput
+                    id="payment.date"
+                    max={todayISO()}
+                    tooLate="Payment date cannot be in the future."
+                    className={inputClass(errors["payment.date"])}
+                    value={form.payment.date}
+                    onChange={(v) => set("payment.date", v)}
+                  />
                 </Field>
               </Section>
             )}

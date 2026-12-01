@@ -9,6 +9,20 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PINCODE_RE = /^[1-9]\d{5}$/;
 const MIN_AGE = 18;
 
+// Allowed characters per kind of field (kept in step with frontend/src/shared/inputRules.js).
+// Person names and places: letters (any script), spaces and . ' - only — no numbers.
+const PERSON_NAME_RE = /^\p{L}[\p{L}\p{M} .'-]*$/u;
+// Institution, department, designation: letters, digits and common punctuation, but at
+// least one letter (e.g. "Dept. of Physics", "Grade-II", "St. Xavier's College (Autonomous)").
+const ORG_TEXT_RE = /^(?=.*\p{L})[\p{L}\p{M}\d .,&'()/:+-]*$/u;
+const PERSON_NAME_MSG = "Use letters only (no numbers or symbols).";
+const ORG_TEXT_MSG = "Use letters, numbers and . , & ' ( ) / - only.";
+
+// Adds `message` when a filled-in value has characters the field does not allow.
+function format(errors, key, value, re, message) {
+  if (value && !errors[key] && !re.test(value)) errors[key] = message;
+}
+
 const s = (v) => (v == null ? "" : String(v)).trim();
 const yes = (v) => v === true || v === "true" || v === "Yes";
 
@@ -72,6 +86,8 @@ function validateAddress(input, errors, data, { aadhaarVerified = false } = {}) 
   required(errors, "address.line1", data.address.line1, "Address line 1 is required.", lineMax);
   if (data.address.line2.length > lineMax) errors["address.line2"] = `Must be at most ${lineMax} characters.`;
   required(errors, "address.city", data.address.city, "City is required.", 60);
+  // A city taken from Aadhaar is kept as Aadhaar has it.
+  if (!aadhaarVerified) format(errors, "address.city", data.address.city, PERSON_NAME_RE, PERSON_NAME_MSG);
   required(errors, "address.state", data.address.state, "Select state.", 60);
   if (!PINCODE_RE.test(data.address.pincode)) errors["address.pincode"] = "Enter a valid 6-digit PIN code.";
 }
@@ -90,6 +106,9 @@ function validateAffiliation(input, errors, data) {
   required(errors, "affiliation.state", data.affiliation.state, "Select state.", 60);
   data.affiliation.designation = s(af.designation);
   required(errors, "affiliation.designation", data.affiliation.designation, "Designation is required.");
+  for (const k of ["institution", "department", "designation"]) {
+    format(errors, `affiliation.${k}`, data.affiliation[k], ORG_TEXT_RE, ORG_TEXT_MSG);
+  }
 }
 
 /**
@@ -122,6 +141,9 @@ function validateMember(input, { files = {}, existing = null, mode = "admin", aa
   // Basic credentials
   data.name = s(input.name);
   required(errors, "name", data.name, isInstitution ? "Institution name is required." : "Name is required.", 120);
+  // Names taken from Aadhaar (DigiLocker) are kept exactly as Aadhaar has them.
+  if (isInstitution) format(errors, "name", data.name, ORG_TEXT_RE, ORG_TEXT_MSG);
+  else if (!aadhaarVerified) format(errors, "name", data.name, PERSON_NAME_RE, PERSON_NAME_MSG);
 
   data.email = normalizeEmail(input.email);
   if (!isValidEmail(data.email)) errors.email = "Enter a valid email address.";
@@ -131,6 +153,7 @@ function validateMember(input, { files = {}, existing = null, mode = "admin", aa
   if (isInstitution) {
     data.contactPerson = s(input.contactPerson);
     required(errors, "contactPerson", data.contactPerson, "Name of the authorized contact person is required.");
+    format(errors, "contactPerson", data.contactPerson, PERSON_NAME_RE, PERSON_NAME_MSG);
     Object.assign(data, { motherName: "", fatherName: "", gender: "", dob: null });
 
     // Organisational PAN only. An unchanged PAN keeps its verification; a new one is unverified
@@ -147,8 +170,10 @@ function validateMember(input, { files = {}, existing = null, mode = "admin", aa
     data.pan = { ...EMPTY_PAN };
     data.motherName = s(input.motherName);
     required(errors, "motherName", data.motherName, "Mother's name is required.");
+    format(errors, "motherName", data.motherName, PERSON_NAME_RE, PERSON_NAME_MSG);
     data.fatherName = s(input.fatherName);
     required(errors, "fatherName", data.fatherName, "Father's name is required.");
+    if (!aadhaarVerified) format(errors, "fatherName", data.fatherName, PERSON_NAME_RE, PERSON_NAME_MSG);
     data.gender = s(input.gender);
     if (!GENDERS.includes(data.gender)) errors.gender = "Select gender.";
     data.dob = parseDateOnly(input.dob);

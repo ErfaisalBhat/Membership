@@ -25,6 +25,17 @@ const { loadFees } = require("./settings/fees");
 const app = express();
 if (process.env.TRUST_PROXY === "1") app.set("trust proxy", 1);
 
+// One line per API request: time, method, path, status, duration. Static files (the built
+// React app) are skipped, and the query string is left out so tokens never reach the logs.
+app.use("/api", (req, res, next) => {
+  const start = Date.now();
+  res.on("finish", () => {
+    const url = req.originalUrl.split("?")[0];
+    console.log(`${new Date().toISOString()} ${req.method} ${url} ${res.statusCode} ${Date.now() - start}ms`);
+  });
+  next();
+});
+
 app.use(
   helmet({
     contentSecurityPolicy: {

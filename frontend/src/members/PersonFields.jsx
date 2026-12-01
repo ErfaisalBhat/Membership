@@ -1,6 +1,8 @@
 import INDIAN_STATES from "../shared/indianStates";
 import { getIn } from "../shared/formState";
-import { formatBytes, todayISO } from "../shared/format";
+import { formatBytes, formatDate, todayISO } from "../shared/format";
+import DateInput from "../ui/DateInput";
+import { personName, orgText, digitsOnly } from "../shared/inputRules";
 
 // Latest date of birth the calendar offers: 18 years ago today (no future dates, no minors).
 function adultBornBy() {
@@ -51,9 +53,11 @@ export default function PersonFields({
   const affiliated = form.affiliated === "Yes";
 
   // Called as functions (not components) so inputs keep focus while typing.
-  const text = (path, label, { required = true, type: inputType = "text", hint, lockedAs, maxLength, placeholder, autoComplete, className, inputMode, max } = {}) => {
+  // digits: N = numbers only, at most N of them (letters, spaces and symbols are dropped as typed).
+  // clean: drops characters the field does not allow as they are typed (see shared/inputRules).
+  const text = (path, label, { required = true, type: inputType = "text", hint, lockedAs, maxLength, placeholder, autoComplete, className, inputMode, max, digits, clean } = {}) => {
     const value = getIn(form, path) ?? "";
-    const counter = maxLength ? `${String(value).length}/${maxLength} characters` : null;
+    const counter = maxLength && !digits ? `${String(value).length}/${maxLength} characters` : null;
     return (
       <Field label={label} htmlFor={path} required={required} error={errors[path]} hint={isLocked(path) ? lockedAs || lockedHint : hint || counter} className={className}>
         <input
@@ -62,12 +66,13 @@ export default function PersonFields({
           className={inputClass(errors[path])}
           disabled={isLocked(path)}
           value={value}
-          maxLength={maxLength}
+          maxLength={digits || maxLength}
           max={max}
           placeholder={placeholder}
           autoComplete={autoComplete || "off"}
-          inputMode={inputMode}
-          onChange={(e) => set(path, e.target.value)}
+          inputMode={digits ? "numeric" : inputMode}
+          pattern={digits ? `\\d{${digits}}` : undefined}
+          onChange={(e) => set(path, digits ? digitsOnly(e.target.value, digits) : clean ? clean(e.target.value) : e.target.value)}
         />
       </Field>
     );
@@ -140,7 +145,7 @@ export default function PersonFields({
         ) : (
           text("email", "Email", { type: "email" })
         )}
-        {text("whatsapp", "Number", { type: "tel", inputMode: "numeric", placeholder: "10-digit mobile number" })}
+        {text("whatsapp", "Number", { type: "tel", digits: 10, placeholder: "10-digit mobile number", hint: "Numbers only, 10 digits, without +91 or 0." })}
         {isInstitution && (
           <Field
             label="PAN of the institution"
@@ -175,17 +180,28 @@ export default function PersonFields({
         )}
         {text("name", isInstitution ? "Institution name" : "Name", {
           className: "sm:col-span-2",
+          clean: isInstitution ? orgText : personName,
           hint: isInstitution ? undefined : "As it should appear on the ID card.",
           lockedAs: isInstitution ? "As registered with the Income Tax Department (from the PAN)." : undefined,
         })}
         {isInstitution ? (
-          text("contactPerson", "Authorized contact person")
+          text("contactPerson", "Authorized contact person", { clean: personName })
         ) : (
           <>
-            {text("motherName", "Mother's name")}
-            {text("fatherName", "Father's name")}
+            {text("motherName", "Mother's name", { clean: personName })}
+            {text("fatherName", "Father's name", { clean: personName })}
             {select("gender", "Gender", config.genders)}
-            {text("dob", "Date of birth", { type: "date", hint: "Must be 18 or older.", max: adultBornBy() })}
+            <Field label="Date of birth" htmlFor="dob" required error={errors.dob} hint={isLocked("dob") ? lockedHint : "Must be 18 or older."}>
+              <DateInput
+                id="dob"
+                className={inputClass(errors.dob)}
+                disabled={isLocked("dob")}
+                value={form.dob}
+                max={adultBornBy()}
+                tooLate={`Must be 18 or older: born on or before ${formatDate(adultBornBy())}.`}
+                onChange={(v) => set("dob", v)}
+              />
+            </Field>
           </>
         )}
       </Section>
@@ -193,9 +209,9 @@ export default function PersonFields({
       <Section title="Current address">
         {text("address.line1", "Address line 1", { maxLength: lineMax, className: "sm:col-span-2" })}
         {text("address.line2", "Address line 2", { maxLength: lineMax, required: false, className: "sm:col-span-2" })}
-        {text("address.city", "City")}
+        {text("address.city", "City", { clean: personName })}
         {select("address.state", "State", INDIAN_STATES)}
-        {text("address.pincode", "PIN code", { inputMode: "numeric", maxLength: 6 })}
+        {text("address.pincode", "PIN code", { digits: 6 })}
       </Section>
 
       <Section title="Institution of affiliation">
@@ -207,9 +223,9 @@ export default function PersonFields({
         </Field>
         {affiliated && (
           <>
-            {text("affiliation.designation", "Designation")}
-            {text("affiliation.department", "Department")}
-            {text("affiliation.institution", "University / Institution / Organization", { className: "sm:col-span-2" })}
+            {text("affiliation.designation", "Designation", { clean: orgText })}
+            {text("affiliation.department", "Department", { clean: orgText })}
+            {text("affiliation.institution", "University / Institution / Organization", { className: "sm:col-span-2", clean: orgText })}
             {select("affiliation.state", "State", INDIAN_STATES)}
           </>
         )}

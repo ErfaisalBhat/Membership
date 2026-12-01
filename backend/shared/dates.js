@@ -18,6 +18,7 @@ function parseDateOnly(value) {
   if (!value) return null;
   const s = String(value).slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  if (s < "1900-01-01") return null; // typos like year 0202 (same limit as the form's date boxes)
   const d = new Date(`${s}T00:00:00Z`);
   if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s) return null;
   return d;
