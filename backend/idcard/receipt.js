@@ -10,6 +10,16 @@ const LINE = "#d9dee5";
 // "Rs." is used for amounts because the built-in PDF fonts have no ₹ symbol.
 const money = (n) => `Rs. ${Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+// The plan and membership ID a payment was made under: a payment recorded before a plan change
+// belongs to the plan that was changed (member.planHistory), later ones to the current plan.
+function planAt(member, payment) {
+  const at = new Date(payment.createdAt || payment.date);
+  const past = (member.planHistory || []).find((p) => p.createdAt && at < new Date(p.createdAt));
+  return past
+    ? { membershipType: past.membershipType, membershipId: past.membershipId }
+    : { membershipType: member.membershipType, membershipId: member.membershipId };
+}
+
 // A5 payment receipt for one entry of member.payments.
 async function generateReceipt(member, payment) {
   const doc = new PDFDocument({
@@ -48,14 +58,15 @@ async function generateReceipt(member, payment) {
   doc.y = top + 36;
 
   // Details table
-  const type = MEMBERSHIP_TYPES[member.membershipType];
+  const plan = planAt(member, payment);
+  const type = MEMBERSHIP_TYPES[plan.membershipType];
   const period = payment.periodFrom
     ? `${displayDate(payment.periodFrom)} to ${payment.periodTo ? displayDate(payment.periodTo) : "Lifetime"}`
     : "";
   const rows = [
     ["Received from", member.name],
-    ["Membership ID", member.membershipId],
-    ["Towards", `${type ? type.shortLabel : member.membershipType} – ${payment.kind === "RENEWAL" ? "Renewal" : "New membership"}`],
+    ["Membership ID", plan.membershipId],
+    ["Towards", `${type ? type.shortLabel : plan.membershipType} –${{ RENEWAL: "Renewal", CHANGE: "Plan change" }[payment.kind] || "New membership"}`],
     ["Membership period", period],
     ["Payment mode", payment.mode],
     ["Transaction reference", payment.reference],

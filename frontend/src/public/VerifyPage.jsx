@@ -9,6 +9,8 @@ const VERDICT = {
   ACTIVE: { title: "Valid membership", tone: "border-green-200 bg-green-50 text-green-900", icon: "check", iconTone: "bg-green-600" },
   EXPIRED: { title: "Membership expired", tone: "border-amber-200 bg-amber-50 text-amber-900", icon: "refresh", iconTone: "bg-amber-500" },
   INACTIVE: { title: "Member debarred", tone: "border-slate-200 bg-slate-100 text-slate-800", icon: "close", iconTone: "bg-slate-500" },
+  // The card of a plan that was changed (upgrade / downgrade).
+  REPLACED: { title: "Card no longer valid", tone: "border-red-200 bg-red-50 text-red-900", icon: "close", iconTone: "bg-red-600" },
 };
 
 // Opened by scanning the QR code on a member's ID card.
@@ -51,6 +53,11 @@ function Result({ result, token }) {
           <Icon name={v.icon} />
         </span>
         <h1 className="mt-3 text-lg font-semibold">{v.title}</h1>
+        {result.status === "REPLACED" && (
+          <p className="mt-1 text-sm">
+            This plan ended on {formatDate(result.endedOn)} when the membership was changed to {result.changedToLabel}. A new ID card was issued.
+          </p>
+        )}
         <p className="text-xs opacity-75">Checked on {formatDate(new Date().toISOString())}</p>
       </div>
 
@@ -76,8 +83,8 @@ function Result({ result, token }) {
             <dd>{result.typeLabel}</dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500">Valid till</dt>
-            <dd>{result.expiryDate ? formatDate(result.expiryDate) : "Lifetime"}</dd>
+            <dt className="text-xs text-slate-500">{result.status === "REPLACED" ? "Ended on" : "Valid till"}</dt>
+            <dd>{result.status === "REPLACED" ? formatDate(result.endedOn) : result.expiryDate ? formatDate(result.expiryDate) : "Lifetime"}</dd>
           </div>
         </dl>
       </div>

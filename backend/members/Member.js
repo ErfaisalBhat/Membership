@@ -5,7 +5,8 @@ const { personFields } = require("./memberFields");
 
 const paymentSchema = new mongoose.Schema(
   {
-    kind: { type: String, enum: ["NEW", "RENEWAL"], required: true },
+    // CHANGE = the admin moved the member to another plan (upgrade / downgrade).
+    kind: { type: String, enum: ["NEW", "RENEWAL", "CHANGE"], required: true },
     amount: { type: Number, required: true },
     mode: { type: String, required: true }, // UPI, Cash ... or "Online"
     reference: { type: String, default: "" },
@@ -19,15 +20,35 @@ const paymentSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// A plan the member held before an upgrade / downgrade. It ended on `endedOn`; its ID and the
+// QR token of its ID card are retired (never given again, the old card no longer verifies).
+const pastPlanSchema = new mongoose.Schema(
+  {
+    membershipType: { type: String, required: true },
+    membershipId: { type: String, required: true },
+    verifyToken: { type: String, default: "" },
+    from: Date, // when this plan started
+    endedOn: Date, // the date of the change
+    expiryDate: Date, // what its expiry was (null = lifetime)
+    changedTo: String, // the plan it was changed to
+    changedToId: String,
+  },
+  { _id: true, timestamps: true }
+);
+
 const memberSchema = new mongoose.Schema(
   {
     ...personFields,
-    // One person (email) can hold several plans: one record per plan (see the indexes below).
+    // One person (email) = one member record = one plan = one membership ID. The plan is
+    // changed on this record (POST /api/members/:id/change-plan); the old one goes to planHistory.
+    // (People registered earlier may still have one record per plan.)
     email: { ...personFields.email, index: true },
 
-    // The plans of one person may share a membership ID; another person may not use it
-    // (checked in members.routes.js idProblem).
+    // Never used by another member, nor an ID retired by a plan change (members.routes.js idProblem).
     membershipId: { type: String, required: true, index: true },
+    // Start of the current plan: the joining date, or the date of the last plan change.
+    planStartDate: { type: Date, default: null },
+    planHistory: { type: [pastPlanSchema], default: [] },
     status: { type: String, enum: STATUSES, default: "ACTIVE", index: true },
     statusReason: { type: String, default: "" },
 
@@ -52,8 +73,12 @@ const memberSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Each plan at most once per person, and one ID never twice for the same plan.
+// Kept from when a person could hold several plans (one record each); new members are limited
+// to one record per email in members.routes.js.
 memberSchema.index({ email: 1, membershipType: 1 }, { unique: true });
 memberSchema.index({ membershipId: 1, membershipType: 1 }, { unique: true });
+// Retired IDs and old card tokens are looked up when giving IDs and verifying cards.
+memberSchema.index({ "planHistory.membershipId": 1 });
+memberSchema.index({ "planHistory.verifyToken": 1 });
 
 module.exports = mongoose.model("Member", memberSchema);

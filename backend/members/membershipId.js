@@ -14,6 +14,14 @@ async function nextSeq(name) {
 
 const pad = (n) => String(n).padStart(6, "0");
 
+// True when a member has this ID now, or had it before a plan change (retired IDs are never
+// given again). exceptId: leave this member's current ID out (the member being edited).
+function idInUse(id, exceptId = null) {
+  return Member.exists({
+    $or: [{ membershipId: id, ...(exceptId ? { _id: { $ne: exceptId } } : {}) }, { "planHistory.membershipId": id }],
+  });
+}
+
 // The plan's prefix (config/membership.js) and one running number shared by all plans
 // (counter "member-no"), so no two members have the same number: HM00001, AM00002, LM00003 …
 // Members registered before this kept their old ID (ORG-2026-000123).
@@ -23,7 +31,7 @@ async function nextMembershipId(membershipType) {
   if (!type || !type.idPrefix) throw new Error(`No ID prefix for membership type ${membershipType}`);
   for (;;) {
     const id = `${type.idPrefix}${String(await nextSeq("member-no")).padStart(5, "0")}`;
-    if (!(await Member.exists({ membershipId: id }))) return id;
+    if (!(await idInUse(id))) return id;
   }
 }
 
@@ -48,4 +56,4 @@ async function nextOrderNo() {
   return `${ORG_CODE}-ORD-${pad(await nextSeq("order"))}`;
 }
 
-module.exports = { nextMembershipId, normalizeMembershipId, membershipIdProblem, nextReceiptNo, nextOrderNo };
+module.exports = { idInUse, nextMembershipId,normalizeMembershipId, membershipIdProblem, nextReceiptNo, nextOrderNo };

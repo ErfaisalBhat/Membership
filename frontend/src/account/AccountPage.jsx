@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, apiBlob, openInNewTab } from "../api/client";
+import { useConfig } from "../api/useConfig";
 import { formatDate, formatMoney } from "../shared/format";
 import Checkout from "../payments/Checkout";
 import CodeForm from "../ui/CodeForm";
@@ -9,34 +10,142 @@ import Icon from "../ui/icons";
 import { Alert, Card, Details, Spinner, buttonClass } from "../ui/form";
 import { useMemberAuth } from "./MemberAuthContext";
 
+const LOGIN_SERVICES = [
+  { icon: "id", title: "ID card", text: "Download and print your membership ID card." },
+  { icon: "document", title: "Receipts", text: "View and download your payment receipts." },
+  { icon: "refresh", title: "Renewal", text: "Renew your membership online before it expires." },
+];
+
 function LoginView() {
-  const { requestCode, verifyCode } = useMemberAuth();
+  const { requestCode, verifyCode, debarredNotice, setDebarredNotice } = useMemberAuth();
+  const { config } = useConfig();
+  const [step, setStep] = useState("email");
+  // A debarred member gets this message instead of a login code.
+  const verifyOrStop = async (email, code) => {
+    try {
+      await verifyCode(email, code);
+    } catch (err) {
+      if (err.code === "DEBARRED") return setDebarredNotice(err.message);
+      throw err;
+    }
+  };
+  const onRequestError = (err) => {
+    if (err.code !== "DEBARRED") return false;
+    setDebarredNotice(err.message);
+    return true;
+  };
+  const [logoFailed, setLogoFailed] = useState(false);
   return (
-    <div className="mx-auto max-w-md px-4 py-14 sm:px-6">
-      <div className="mb-6 text-center">
-        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-md bg-brand-50 text-brand-700">
-          <Icon name="id" />
+    <div className="bg-slate-50">
+      <div className="mx-auto grid max-w-5xl items-center gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1fr_440px] lg:gap-16">
+        {/* Left: the Society and what members can do here */}
+        <div className="order-2 lg:order-1">
+          {!logoFailed && <img src="/logos/asssr.webp" alt="" className="h-16 w-auto" onError={() => setLogoFailed(true)} />}
+          <p className="mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">Member Login</p>
+          <h2 className="mt-2 text-2xl font-semibold leading-snug tracking-tight text-slate-900 sm:text-3xl">
+            {config?.orgName || "Membership Portal"}
+          </h2>
+          <div className="mt-4 h-0.5 w-12 bg-brand-700" aria-hidden="true" />
+
+          <ul className="mt-8 divide-y divide-slate-200 border-y border-slate-200">
+            {LOGIN_SERVICES.map((s) => (
+              <li key={s.title} className="flex items-start gap-4 py-4">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-brand-700">
+                  <Icon name={s.icon} className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">{s.title}</p>
+                  <p className="mt-0.5 text-sm text-slate-500">{s.text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
-        <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">Member login</h1>
-        <p className="mt-1 text-sm text-slate-500">Download your ID card and receipts, and renew your membership online.</p>
+
+        {/* Right: the login form */}
+        <div className="order-1 lg:order-2">
+          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+            <div className="h-1 bg-brand-700" aria-hidden="true" />
+            <div className="px-6 pb-8 pt-7 sm:px-8">
+              {debarredNotice ? (
+                <div role="alert">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-red-50 text-red-600 ring-1 ring-red-200">
+                    <Icon name="warning" className="h-5 w-5" />
+                  </span>
+                  <h1 className="mt-4 text-xl font-semibold text-slate-900">Membership Debarred</h1>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{debarredNotice}</p>
+                  {(config?.contact?.email || config?.contact?.phone) && (
+                    <div className="mt-5 space-y-1.5 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+                      {config.contact.email && (
+                        <p className="flex items-center gap-2">
+                          <Icon name="mail" className="h-4 w-4 text-slate-400" />
+                          <a href={`mailto:${config.contact.email}`} className="hover:underline">{config.contact.email}</a>
+                        </p>
+                      )}
+                      {config.contact.phone && (
+                        <p className="flex items-center gap-2">
+                          <Icon name="phone" className="h-4 w-4 text-slate-400" />
+                          {config.contact.phone}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className={`${buttonClass.secondary} mt-6 w-full`}
+                    onClick={() => {
+                      setDebarredNotice("");
+                      setStep("email");
+                    }}
+                  >
+                    Back to login
+                  </button>
+                </div>
+              ) : (
+                <>
+              <h1 className="text-xl font-semibold text-slate-900">{step === "email" ? "Member Login" : "Enter Verification Code"}</h1>
+              <p className="mt-1 text-sm text-slate-500">
+                {step === "email" ? config?.orgName || "Membership Portal" : "Check your email for the 6-digit code."}
+              </p>
+
+              <div className="mt-6 border-t border-slate-100 pt-6">
+                <CodeForm
+                  requestCode={requestCode}
+                  verifyCode={verifyOrStop}
+                  onRequestError={onRequestError}
+                  onStepChange={setStep}
+                  emailLabel="Registered email address"
+                  submitLabel="Send login code"
+                />
+              </div>
+                </>
+              )}
+
+              {!debarredNotice && step === "email" && (
+                <p className="mt-5 flex items-start gap-2 text-xs leading-relaxed text-slate-500">
+                  <Icon name="shield" className="mt-px h-4 w-4 shrink-0 text-slate-400" />
+                  No password is needed. A one-time login code will be sent to your registered email address.
+                </p>
+              )}
+            </div>
+            <div className="border-t border-slate-200 bg-slate-50 px-6 py-4 text-center text-sm text-slate-600 sm:px-8">
+              Not a member yet?{" "}
+              <Link to="/join" className="font-medium text-brand-700 hover:underline">
+                Apply for membership
+              </Link>
+            </div>
+          </div>
+        </div>
       </div>
-      <Card>
-        <CodeForm
-          requestCode={requestCode}
-          verifyCode={verifyCode}
-          emailLabel="Registered email address"
-          submitLabel="Send login code"
-          intro={<p className="text-sm text-slate-600">No password needed. We will email you a one-time code.</p>}
-        />
-      </Card>
-      <p className="mt-6 text-center text-sm text-slate-500">
-        Not a member yet?{" "}
-        <Link to="/join" className="font-medium text-brand-700 hover:underline">
-          Become a member
-        </Link>
-      </p>
     </div>
   );
+}
+
+function daysUntil(date) {
+  if (!date) return null;
+  const today = new Date();
+  const utcToday = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  return Math.round((new Date(date).getTime() - utcToday) / 86400000);
 }
 
 // One button per plan of this person (same email). The open one is marked.
@@ -110,7 +219,7 @@ function PlanChooser() {
       </Card>
       <p className="mt-6 text-center text-sm">
         <button type="button" className="text-slate-500 hover:text-slate-800" onClick={logout}>
-          Log out
+          Log Out
         </button>
       </p>
     </div>
@@ -250,12 +359,15 @@ function Dashboard() {
   const af = member.affiliation || {};
   const isInstitution = member.membershipType === "INSTITUTIONAL";
 
+  const daysLeft = member.status === "ACTIVE" ? daysUntil(member.expiryDate) : null;
+
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-10 sm:px-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">My membership</h1>
+    <div className="bg-slate-50">
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Welcome back</h1>
         <button type="button" className={buttonClass.secondary} onClick={logout}>
-          <Icon name="logout" className="h-4 w-4" /> Log out
+          <Icon name="logout" className="h-4 w-4" /> Log Out
         </button>
       </div>
 
@@ -269,55 +381,65 @@ function Dashboard() {
         </Card>
       )}
 
-      <Card>
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-          <div className="h-28 w-24 shrink-0 overflow-hidden rounded-md border border-slate-200 bg-slate-100">
-            {photoUrl ? <img src={photoUrl} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-xs text-slate-400">No photo</div>}
+      {/* Membership summary */}
+      <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+        <div className="h-1 bg-brand-700" aria-hidden="true" />
+        <div className="flex flex-col gap-6 p-6 sm:p-7 md:flex-row md:items-center">
+          <div className="h-32 w-26 shrink-0 overflow-hidden rounded-md border border-slate-200 bg-slate-100">
+            {photoUrl ? (
+              <img src={photoUrl} alt={`Photo of ${member.name}`} className="h-full w-full object-cover" />
+            ) : (
+              <div className="flex h-full items-center justify-center text-xs text-slate-400">No photo</div>
+            )}
           </div>
+
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-xl font-semibold text-slate-900">{member.name}</h2>
-              <StatusBadge status={member.status} large />
+              <h2 className="break-words text-xl font-semibold text-slate-900">{member.name}</h2>
+              <StatusBadge status={member.status} />
             </div>
-            <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
+            <p className="mt-0.5 text-sm text-slate-500">{member.typeLabel}</p>
+
+            <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-slate-100 pt-4 sm:grid-cols-3">
               <div>
-                <dt className="text-xs text-slate-500">Membership ID</dt>
-                <dd className="font-mono font-medium">{member.membershipId}</dd>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">Membership ID</dt>
+                <dd className="mt-0.5 font-mono text-sm font-semibold text-slate-900">{member.membershipId}</dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">Type</dt>
-                <dd className="font-medium">{member.typeLabel}</dd>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">Member since</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">{formatDate(member.joinDate)}</dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">Member since</dt>
-                <dd className="font-medium">{formatDate(member.joinDate)}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-500">Valid till</dt>
-                <dd className="font-medium">{member.expiryDate ? formatDate(member.expiryDate) : "Lifetime"}</dd>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">Valid till</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">
+                  {member.expiryDate ? formatDate(member.expiryDate) : "Lifetime"}
+                  {daysLeft !== null && daysLeft >= 0 && daysLeft <= 60 && (
+                    <span className="ml-2 rounded-sm bg-amber-50 px-1.5 py-0.5 align-middle text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20">
+                      {daysLeft === 0 ? "Expires today" : `${daysLeft} days left`}
+                    </span>
+                  )}
+                </dd>
               </div>
             </dl>
-            {member.status === "INACTIVE" && member.statusReason && <p className="mt-3 text-sm text-slate-600">Reason: {member.statusReason}</p>}
+            {member.status === "INACTIVE" && member.statusReason && <p className="mt-4 text-sm text-slate-600">Reason: {member.statusReason}</p>}
           </div>
-          <div className="flex shrink-0 flex-col gap-2">
+
+          <div className="flex shrink-0 flex-col gap-2 sm:flex-row md:flex-col">
             <button type="button" className={buttonClass.primary} onClick={() => open("/account/card.pdf")}>
-              <Icon name="download" className="h-4 w-4" /> ID card (PDF)
+              <Icon name="download" className="h-4 w-4" /> Download ID card
             </button>
             {/* Memberships that expire: opens the Renewal box (and the payment, once renewal is open). */}
             {member.expiryDate && (
-              <button
-                type="button"
-                className={account.renewal.canRenew ? buttonClass.primary : buttonClass.secondary}
-                onClick={() => setRenewRequest((n) => n + 1)}
-              >
+              <button type="button" className={buttonClass.secondary} onClick={() => setRenewRequest((n) => n + 1)}>
                 <Icon name="refresh" className="h-4 w-4" /> Renew membership
               </button>
             )}
           </div>
         </div>
-      </Card>
+      </section>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+      {/* Lifetime memberships have no Renewal box, so the page then uses the full width. */}
+      <div className={`grid gap-6 ${member.expiryDate ? "lg:grid-cols-[1fr_340px]" : ""}`}>
         <div className="min-w-0 space-y-6">
           <Card title="Payments and receipts" padded={false}>
             <div className="overflow-x-auto">
@@ -335,7 +457,7 @@ function Dashboard() {
                     <tr key={p._id}>
                       <td className="whitespace-nowrap px-5 py-3 tabular-nums">{formatDate(p.date)}</td>
                       <td className="px-5 py-3">
-                        {p.kind === "NEW" ? "New membership" : "Renewal"}
+                        <span className="font-medium text-slate-900">{{ NEW: "New membership", RENEWAL: "Renewal", CHANGE: "Plan change" }[p.kind] || p.kind}</span>
                         <div className="text-xs text-slate-500">
                           {formatDate(p.periodFrom)} – {p.periodTo ? formatDate(p.periodTo) : "Lifetime"}
                         </div>
@@ -345,7 +467,13 @@ function Dashboard() {
                       </td>
                       <td className="px-5 py-3">
                         {p.receiptNo ? (
-                          <button type="button" className={buttonClass.ghost} onClick={() => open(`/account/receipts/${p._id}.pdf`)}>
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-brand-700 ring-1 ring-inset ring-brand-200 transition hover:bg-brand-50"
+                            onClick={() => open(`/account/receipts/${p._id}.pdf`)}
+                            title="Download receipt"
+                          >
+                            <Icon name="download" className="h-3.5 w-3.5" />
                             {p.receiptNo}
                           </button>
                         ) : (
@@ -378,6 +506,7 @@ function Dashboard() {
           <RenewCard account={account} onUpdated={setAccount} renewRequest={renewRequest} />
         </div>
       </div>
+    </div>
     </div>
   );
 }

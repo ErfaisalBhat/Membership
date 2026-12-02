@@ -216,8 +216,8 @@ const accountUrl = () => `${FRONTEND_URL}/account`;
 
 // ---------- Emails ----------
 
-// kind: "welcome" (new member), "renewal" or "resend".
-// payment: the payment entry whose receipt should be attached (welcome / renewal).
+// kind: "welcome" (new member), "renewal", "planChange" (upgrade / downgrade) or "resend".
+// payment: the payment entry whose receipt should be attached (welcome / renewal / planChange).
 async function sendCardEmail(member, kind = "welcome", { payment = null } = {}) {
   const intros = {
     welcome: {
@@ -227,6 +227,10 @@ async function sendCardEmail(member, kind = "welcome", { payment = null } = {}) 
     renewal: {
       subject: `Your ${ORG_CODE} Membership has been renewed`,
       text: "Thank you for renewing your membership. Please find your updated membership ID card attached to this email.",
+    },
+    planChange: {
+      subject: `Your ${ORG_CODE} Membership plan has been changed`,
+      text: "Your membership plan has been changed and you have a new membership ID. Your previous plan, its membership ID and its ID card are no longer valid. Please find your new membership ID card attached to this email.",
     },
     resend: {
       subject: `Your ${ORG_CODE} Membership ID Card`,

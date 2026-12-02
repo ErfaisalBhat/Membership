@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, api } from "../api/client";
 import { typeInfo, useConfig } from "../api/useConfig";
 import { formatMoney, isoDate, todayISO } from "../shared/format";
@@ -43,46 +43,34 @@ function fromMember(m) {
 }
 
 // Admin: add a member (records the first payment) or edit one.
-// /admin/members/new?from=<member id>: another plan for that member. Their details, documents
-// and membership ID are filled in (all can be changed); the plans they already have are blocked.
+// One person, one plan: an existing member changes plan with "Upgrade / Downgrade plan" on
+// their page, not by adding another record here.
 export default function MemberFormPage() {
   const { id } = useParams();
   const isEdit = !!id;
-  const [searchParams] = useSearchParams();
-  const fromId = isEdit ? "" : searchParams.get("from") || "";
   const navigate = useNavigate();
   const { config, error: configError } = useConfig();
   const [form, setForm] = useState(emptyForm);
   const [files, setFiles] = useState({});
   const [existingDocs, setExistingDocs] = useState({});
   const [membershipId, setMembershipId] = useState("");
-  const [source, setSource] = useState(null); // { member, heldTypes } when adding another plan
   const [errors, setErrors] = useState({});
   const [banner, setBanner] = useState("");
-  const [loading, setLoading] = useState(isEdit || !!fromId);
+  const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const topRef = useRef(null);
 
   useEffect(() => {
-    if (!isEdit && !fromId) return;
-    api(`/members/${isEdit ? id : fromId}`)
-      .then(({ member, otherPlans = [] }) => {
+    if (!isEdit) return;
+    api(`/members/${id}`)
+      .then(({ member }) => {
         setExistingDocs(member.documents || {});
-        if (isEdit) {
-          setForm(fromMember(member));
-          setMembershipId(member.membershipId);
-          return;
-        }
-        // A new plan: the person's details, a fresh joining date / payment, no plan chosen yet.
-        const f = emptyForm();
-        // Membership ID empty: the new plan gets its own number with its own prefix, unless the
-        // admin types one (e.g. the member's current ID, shown in the hint).
-        setForm({ ...fromMember(member), membershipType: "", membershipId: "", remarks: "", joinDate: f.joinDate, payment: f.payment, copyFrom: member._id });
-        setSource({ member, heldTypes: [member.membershipType, ...otherPlans.map((p) => p.membershipType)] });
+        setForm(fromMember(member));
+        setMembershipId(member.membershipId);
       })
       .catch((e) => setBanner(e.message))
       .finally(() => setLoading(false));
-  }, [id, isEdit, fromId]);
+  }, [id, isEdit]);
 
   const type = form.membershipType;
 
@@ -156,28 +144,17 @@ export default function MemberFormPage() {
   if (configError) return <Alert>{configError.message}</Alert>;
 
   const showRest = isEdit || !!type;
-  const cancelTo = isEdit ? `/admin/members/${id}` : source ? `/admin/members/${source.member._id}` : "/admin/members";
-  const held = source?.heldTypes || [];
-  const allHeld = !!source && config.membershipTypes.every((t) => held.includes(t.key));
-  // Another plan: the Aadhaar (DigiLocker) check carries over only while the email is the same person's.
-  const personForm =
-    source && form.email.trim().toLowerCase() !== source.member.email ? { ...form, aadhaarVerified: false } : form;
+  const cancelTo = isEdit ? `/admin/members/${id}` : "/admin/members";
 
   return (
     <form onSubmit={submit} noValidate className="mx-auto max-w-3xl">
       <div ref={topRef}>
         <PageHeader
-          title={isEdit ? "Edit member" : source ? "Add another plan" : "Add member"}
-          subtitle={
-            isEdit
-              ? membershipId
-              : source
-                ? `${source.member.name} · ${source.member.membershipId} (${source.member.typeLabel})`
-                : "Register a member who applied on paper or paid at the office."
-          }
+          title={isEdit ? "Edit member" : "Add member"}
+          subtitle={isEdit ? membershipId : "Register a member who applied on paper or paid at the office."}
           back={
             <Link to={cancelTo} className="text-sm text-slate-500 hover:text-slate-800">
-              ← {isEdit || source ? "Back to member" : "Members"}
+              ← {isEdit ? "Back to member" : "Members"}
             </Link>
           }
         />
@@ -185,7 +162,6 @@ export default function MemberFormPage() {
 
       <div className="space-y-6">
         {banner && <Alert onClose={() => setBanner("")}>{banner}</Alert>}
-        {allHeld && <Alert kind="info">This member already has every plan.</Alert>}
 
         <Section title="Membership">
           <Field
@@ -193,15 +169,14 @@ export default function MemberFormPage() {
             htmlFor="membershipType"
             required
             error={errors.membershipType}
-            hint={isEdit ? "The type can't be changed after registration." : source ? "Plans this member already has can't be chosen." : undefined}
+            hint={isEdit ? 'To change the plan, use "Upgrade / Downgrade plan" on the member\'s page.' : undefined}
           >
             <select id="membershipType" className={inputClass(errors.membershipType)} value={type} disabled={isEdit} onChange={(e) => changeType(e.target.value)}>
               <option value="">Select…</option>
               {config.membershipTypes.map((t) => (
-                <option key={t.key} value={t.key} disabled={held.includes(t.key)}>
+                <option key={t.key} value={t.key}>
                   {t.label}
                   {!t.adminOnly && ` — ${formatMoney(t.fee)}${t.validityMonths ? ` / ${t.validityMonths} months` : " / lifetime"}`}
-                  {held.includes(t.key) && " (already has)"}
                 </option>
               ))}
             </select>
@@ -215,9 +190,7 @@ export default function MemberFormPage() {
               hint={
                 isEdit
                   ? "Changing it means the member's printed ID card no longer matches. Must not be used by another member."
-                  : source
-                    ? `Leave empty to give the next number automatically (${typeInfo(config, type)?.idPrefix || ""}00001 style). Current ID: ${source.member.membershipId} — type it to use the same ID for this plan.`
-                    : `Leave empty to give the next number automatically (${typeInfo(config, type)?.idPrefix || ""}00001 style). Must not be used by another member.`
+                  : `Leave empty to give the next number automatically (${typeInfo(config, type)?.idPrefix || ""}00001 style). Must not be used by another member.`
               }
             >
               <input
@@ -246,7 +219,7 @@ export default function MemberFormPage() {
 
         {showRest && (
           <>
-            <PersonFields form={personForm} set={set} errors={errors} config={config} files={files} pickFile={pickFile} existingDocs={existingDocs} />
+            <PersonFields form={form}set={set} errors={errors} config={config} files={files} pickFile={pickFile} existingDocs={existingDocs} />
 
             {/* Honorary / Emeritus have no fee, so there is no payment to record. */}
             {!isEdit && !typeInfo(config, type)?.adminOnly && (
@@ -285,18 +258,21 @@ export default function MemberFormPage() {
               </Section>
             )}
 
-            <Section title="Consent and remarks">
-              <label className="flex items-start gap-3 sm:col-span-2">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-700"
-                  checked={form.showInPublicList}
-                  onChange={(e) => set("showInPublicList", e.target.checked)}
-                />
-                <span className="text-sm text-slate-700">
-                  The member agrees to be listed in the public members directory (name, membership ID, type, status and date of joining only).
-                </span>
-              </label>
+            <Section title={isEdit ? "Directory and remarks" : "Remarks"}>
+              {/* New members are always listed; the office can take one off (or list an older member) here. */}
+              {isEdit && (
+                <label className="flex items-start gap-3 sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-700"
+                    checked={form.showInPublicList}
+                    onChange={(e) => set("showInPublicList", e.target.checked)}
+                  />
+                  <span className="text-sm text-slate-700">
+                    Show in the public members directory (name, membership ID, type, status and date of joining only).
+                  </span>
+                </label>
+              )}
               <Field label="Remarks (internal)" htmlFor="remarks" error={errors.remarks} className="sm:col-span-2">
                 <textarea id="remarks" rows={3} maxLength={500} className={inputClass(errors.remarks)} value={form.remarks} onChange={(e) => set("remarks", e.target.value)} />
               </Field>

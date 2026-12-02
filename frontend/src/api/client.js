@@ -84,16 +84,17 @@ async function request(path, { method = "GET", json, form, auth = "admin" } = {}
     throw new ApiError("Cannot reach the server. Please check your connection.", 0);
   }
 
-  if (res.status === 401 && auth && STORES[auth] && STORES[auth].get()) {
-    STORES[auth].clear();
-    window.dispatchEvent(new Event(SESSION_EVENTS[auth]));
-  }
   if (!res.ok) {
     let data = null;
     try {
       data = await res.json();
     } catch {
       /* not JSON */
+    }
+    // Session no longer valid: log out. detail carries the reason (e.g. code "DEBARRED").
+    if (res.status === 401 && auth && STORES[auth] && STORES[auth].get()) {
+      STORES[auth].clear();
+      window.dispatchEvent(new CustomEvent(SESSION_EVENTS[auth], { detail: { code: data?.code || "", message: data?.message || "" } }));
     }
     throw new ApiError(data?.message || `Request failed (${res.status}).`, res.status, data?.errors, data?.code);
   }

@@ -849,12 +849,9 @@ export default function JoinPage() {
 
           <section className="space-y-4 rounded-lg border border-slate-200 bg-white px-5 py-5 shadow-xs sm:px-6">
             <h2 className="text-base font-semibold text-slate-900">Consent and declaration</h2>
-            <label className="flex items-start gap-3">
-              <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-700" checked={form.showInPublicList} onChange={(e) => set("showInPublicList", e.target.checked)} />
-              <span className="text-sm text-slate-700">
-                List me in the public members directory (name, membership ID, type, status and date of joining only — never contact details).
-              </span>
-            </label>
+            <p className="text-sm text-slate-700">
+              Members are listed in the public members directory (name, membership ID, type, status and date of joining only — never contact details).
+            </p>
             <div className="rounded-md bg-slate-50 p-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Terms and Conditions of Membership</p>
               <ol className="mt-2 space-y-1.5 text-sm text-slate-600">

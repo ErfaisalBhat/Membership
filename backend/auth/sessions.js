@@ -4,6 +4,10 @@ const Member = require("../members/Member");
 const { hashToken, bearerToken } = require("./requireAdmin");
 
 const MEMBER_SESSION_HOURS = 24;
+
+// Shown on the member login page to a debarred member (they cannot log in).
+const DEBARRED_MESSAGE =
+  "Your membership has been debarred, so you cannot log in to the member account. Please contact the membership office for more information.";
 const JOIN_SESSION_HOURS = 24;
 
 async function createSession(kind, subject, hours) {
@@ -31,6 +35,11 @@ async function requireMember(req, res, next) {
   const session = await findSession("MEMBER", bearerToken(req));
   const member = session && (await Member.findById(session.subject));
   if (!member) return res.status(401).json({ message: "Your session has expired. Please log in again." });
+  // Debarred while logged in: the session ends and the login page says why.
+  if (member.status === "INACTIVE") {
+    await endSession(bearerToken(req));
+    return res.status(401).json({ message: DEBARRED_MESSAGE, code: "DEBARRED" });
+  }
   req.member = member;
   req.sessionToken = bearerToken(req);
   next();
@@ -55,4 +64,5 @@ module.exports = {
   requireJoin,
   MEMBER_SESSION_HOURS,
   JOIN_SESSION_HOURS,
+  DEBARRED_MESSAGE,
 };

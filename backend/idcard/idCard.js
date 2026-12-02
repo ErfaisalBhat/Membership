@@ -7,33 +7,40 @@ const { dottedDate, addMonths, addDays } = require("../shared/dates");
 const { filePath } = require("../documents/upload");
 
 // Standard ID card size (CR80): 85.6 x 54 mm. Page 1 = front, page 2 = back.
-// Layout follows the Society's printed card: bilingual header with the logo, photo and details
-// on the front with the member's and the Secretary's signatures; validity, address and the
-// instructions on the back, with a QR code (opens the verify page) at the top left.
 //
-// The header (logo, Hindi and English names) and the Secretary's signature are images cut from
-// the original design, and the Hindi plan names are pre-rendered images too, because PDFKit
-// cannot lay out Devanagari text correctly. They live in ./assets.
+// Design: "ASSSR Academic Membership ID Card" (324 x 204 px boards). Every size and position
+// below is the design's pixel value times 0.75 (324 px = 243 pt). A thin maroon border with a
+// gold one inside it, the Society's header and a navy rule; photo, plan badge, period and the
+// member's details on the front with both signatures at the bottom; validity, QR code (opens the
+// verify page), address and the instructions on the back. A faint logo sits behind the front.
+//
+// The header (logo, Hindi and English names) and the Secretary's signature are images in
+// ./assets (PDFKit cannot lay out Devanagari text), as is the logo used for the watermark.
 const W = 243;
 const H = 153;
-const TEXT = "#000000";
-const LINE = "#c8c8c8";
-const PAPER = "#eeeeee"; // shown only where there is no photo
-const REGULAR = "Times-Roman";
-const BOLD = "Times-Bold";
+const S = 0.75; // design px -> pt
+
+const NAVY = "#1F3A5F";
+const MAROON = "#7A1F1F";
+const GOLD = "#B8862B";
+const TEXT = "#1A1A1A";
+const LABEL = "#444444";
+const MUTED = "#555555";
+const RULE = "#777777";
+const PHOTO_BORDER = "#BFBFBF";
+const PHOTO_BG = "#F4F4F4";
+const REGULAR = "Helvetica";
+const BOLD = "Helvetica-Bold";
 // Text placed by its baseline near the bottom edge would otherwise make PDFKit start a new
 // page; a text box with a height never does.
 const NO_PAGE_BREAK = H;
 
 const ASSETS = path.join(__dirname, "assets");
 const asset = (name) => fs.readFileSync(path.join(ASSETS, name));
-const HEADER = asset("header.png");
+// The Society's banner with all its logos, as on finance.asssr.org (header-CUPZrRMA.webp, as PNG).
+const HEADER = asset("header-banner.png");
+const LOGO = asset("logo.png");
 const SECRETARY_SIGNATURE = asset("secretary-signature.png");
-const PLAN_HINDI = Object.fromEntries(Object.keys(MEMBERSHIP_TYPES).map((key) => [key, asset(`plan-${key}.png`)]));
-// The Hindi plan images: Nirmala UI Bold at 200 px per em, baseline 216 px from the top.
-const HINDI_EM = 200;
-const HINDI_BASELINE = 216;
-const HINDI_SCALE = 0.95; // a touch smaller than the English text beside it reads as the same size
 
 const RETURN_ADDRESS = "Secretary, ASSSR, Flat No. 1 U/G House No. 677/16 Ashok Vatika Deoli New Delhi - 110080.";
 
@@ -41,10 +48,9 @@ function verifyUrl(member) {
   return `${FRONTEND_URL}/verify/${member.verifyToken}`;
 }
 
-// fill: true (the photo) fills the whole area, cropping what sticks out, so its edges always
-// match the layout whatever the shape of the uploaded image. Otherwise (the signature) the
-// image is shrunk to fit inside the area.
-function drawImage(doc, stored, x, y, w, h, { fill = false } = {}) {
+// fill: true (the photo) fills the whole area, cropping what sticks out. Otherwise (the
+// signature) the image is shrunk to fit inside the area.
+function drawImage(doc, stored, x, y, w, h, { fill = false, valign = "center" } = {}) {
   if (!stored || !stored.filename) return false;
   try {
     const buf = fs.readFileSync(filePath(stored.filename));
@@ -54,7 +60,7 @@ function drawImage(doc, stored, x, y, w, h, { fill = false } = {}) {
       doc.image(buf, x, y, { cover: [w, h], align: "center", valign: "center" });
       doc.restore();
     } else {
-      doc.image(buf, x, y, { fit: [w, h], align: "center", valign: "center" });
+      doc.image(buf, x, y, { fit: [w, h], align: "center", valign });
     }
     return true;
   } catch (err) {
@@ -66,40 +72,25 @@ function drawImage(doc, stored, x, y, w, h, { fill = false } = {}) {
 // One line of text with its baseline at y. x is the left edge, or the right edge / centre for
 // align "right" / "center". Text wider than `width` gets a smaller font (down to minSize), then
 // is cut with an ellipsis.
-function line(doc, text, x, y, { font = REGULAR, size, width, minSize = size * 0.75, align = "left" } = {}) {
+function line(doc, text, x, y, { font = REGULAR, size, color = TEXT, width, minSize = size * 0.75, align = "left", spacing = 0 } = {}) {
   const t = String(text || "");
+  const opts = { characterSpacing: spacing };
   doc.font(font);
   let s = size;
-  if (width) while (s > minSize && doc.fontSize(s).widthOfString(t) > width) s -= 0.1;
-  doc.fontSize(s).fillColor(TEXT);
-  const w = width || doc.widthOfString(t) + 0.5;
+  if (width) while (s > minSize && doc.fontSize(s).widthOfString(t, opts) > width) s -= 0.1;
+  doc.fontSize(s).fillColor(color);
+  const w = width || doc.widthOfString(t, opts) + 0.5;
   const left = align === "right" ? x - w : align === "center" ? x - w / 2 : x;
-  doc.text(t, left, y, { width: w, align, baseline: "alphabetic", lineBreak: false, ellipsis: !!width, height: NO_PAGE_BREAK });
+  doc.text(t, left, y, { width: w, align, baseline: "alphabetic", lineBreak: false, ellipsis: !!width, height: NO_PAGE_BREAK, characterSpacing: spacing });
 }
 
+// Maroon outer border with a gold one just inside it.
 function cardBorder(doc) {
-  doc.rect(0.25, 0.25, W - 0.5, H - 0.5).lineWidth(0.5).stroke(TEXT);
+  doc.roundedRect(5 * S, 5 * S, W - 10 * S, H - 10 * S, 7 * S).lineWidth(S).stroke(MAROON);
+  doc.roundedRect(7 * S, 7 * S, W - 14 * S, H - 14 * S, 5 * S).lineWidth(S).stroke(GOLD);
 }
 
-// "(वार्षिक सदस्य / ANNUAL MEMBER)", right-aligned at x with its baseline at y.
-function planLabel(doc, key, x, y, size) {
-  const img = PLAN_HINDI[key];
-  const english = ` / ${(MEMBERSHIP_TYPES[key] ? MEMBERSHIP_TYPES[key].label : key).toUpperCase()})`;
-  doc.font(BOLD).fontSize(size);
-  const open = doc.widthOfString("(");
-  const tail = doc.widthOfString(english);
-  const scale = (size * HINDI_SCALE) / HINDI_EM;
-  const { width: pw, height: ph } = doc.openImage(img);
-  const imgW = pw * scale;
-  let cx = x - (open + imgW + tail);
-  line(doc, "(", cx, y, { font: BOLD, size });
-  cx += open;
-  doc.image(img, cx, y - HINDI_BASELINE * scale, { width: imgW, height: ph * scale });
-  cx += imgW;
-  line(doc, english, cx, y, { font: BOLD, size });
-}
-
-// "2025-26" for the current period of a membership that expires; empty for Life.
+// "2026-27" for the current period of a membership that expires; empty for Life.
 function periodLabel(member) {
   const type = MEMBERSHIP_TYPES[member.membershipType];
   if (!member.expiryDate || !type || !type.validityMonths) return "";
@@ -115,117 +106,183 @@ function addressText(member) {
   return [a.line1, a.line2, a.city, a.state, a.pincode, "India"].map((s) => String(s || "").trim()).filter(Boolean).join(", ");
 }
 
+// A signature line with its label(s) centred under it. lineY = the rule; labels below it.
+function signatureBlock(doc, x, lineY, labels) {
+  const w = 84 * S;
+  doc.moveTo(x, lineY).lineTo(x + w, lineY).lineWidth(S).stroke(RULE);
+  labels.forEach(([text, font, size, color], i) => {
+    line(doc, text, x + w / 2, lineY + 6.2 + i * 5.3, { font, size, color, width: w, align: "center" });
+  });
+}
+
 function drawFront(doc, member) {
   const institutional = member.membershipType === "INSTITUTIONAL";
+  const type = MEMBERSHIP_TYPES[member.membershipType];
+
+  // Faint logo behind the details
+  doc.save();
+  doc.opacity(0.07);
+  doc.image(LOGO, 168 * S, 70 * S, { fit: [118 * S, 118 * S], align: "center", valign: "center" });
+  doc.restore();
+
   cardBorder(doc);
 
-  // Header (logo + names) and the rule under it
-  doc.image(HEADER, 7.8, 5.8, { width: 196.7 });
-  doc.moveTo(6, 40.8).lineTo(W - 4.5, 40.8).lineWidth(0.3).stroke(TEXT);
+  const L = 12 * S; // content left edge
+  const R = W - 12 * S; // content right edge
 
-  // Plan and period, top right
-  planLabel(doc, member.membershipType, 235.8, 53.4, 4.7);
-  const period = periodLabel(member);
-  if (period) line(doc, period, 235.8, 60.4, { font: BOLD, size: 4.7, align: "right" });
+  // Header and the navy rule under it
+  doc.image(HEADER, L, 11 * S, { fit: [300 * S, 50 * S], align: "center", valign: "center" });
+  doc.moveTo(L, 64 * S).lineTo(R, 64 * S).lineWidth(S).stroke(NAVY);
 
   // Photo
-  const px = 9;
-  const py = 56;
-  const pw = 45;
-  const ph = 55;
-  if (!drawImage(doc, member.documents && member.documents.photo, px, py, pw, ph, { fill: true })) doc.rect(px, py, pw, ph).fill(PAPER);
-  doc.rect(px, py, pw, ph).lineWidth(0.3).stroke(LINE);
+  const px = L;
+  const py = 72 * S;
+  const pw = 50 * S;
+  const ph = 62 * S;
+  if (!drawImage(doc, member.documents && member.documents.photo, px, py, pw, ph, { fill: true })) {
+    doc.rect(px, py, pw, ph).fill(PHOTO_BG);
+    // Head-and-shoulders outline (the design's 48 x 50 icon drawn 40 x 42, at the bottom)
+    const k = (40 / 48) * S;
+    doc.save();
+    doc.translate(px + (pw - 40 * S) / 2, py + ph - 42 * S).scale(k);
+    doc.circle(24, 17, 9).fill("#D6D6D6");
+    doc.path("M6 50c0-11 8-19 18-19s18 8 18 19z").fill("#D6D6D6");
+    doc.restore();
+    line(doc, "PHOTO", px + pw / 2, py + 9 * S, { font: REGULAR, size: 5.5 * S, color: MUTED, align: "center", spacing: 0.4 });
+  }
+  doc.rect(px, py, pw, ph).lineWidth(S).stroke(PHOTO_BORDER);
 
-  // Details beside the photo
+  // Plan badge and period
+  const cx = px + pw + 9 * S; // details column
+  const badge = (type ? type.label : member.membershipType).toUpperCase();
+  const bSize = 6.5 * S;
+  const bSpacing = 0.08 * bSize;
+  doc.font(BOLD).fontSize(bSize);
+  const bw = doc.widthOfString(badge, { characterSpacing: bSpacing }) + 12 * S;
+  const bh = 12 * S;
+  doc.roundedRect(cx, py, bw, bh, 2 * S).fill(NAVY);
+  line(doc, badge, cx + 6 * S, py + bh / 2 + bSize * 0.36, { font: BOLD, size: bSize, color: "#FFFFFF", spacing: bSpacing });
+  const period = periodLabel(member);
+  if (period) line(doc, period, R, py + bh / 2 + 8.5 * S * 0.36, { font: BOLD, size: 8.5 * S, align: "right" });
+
+  // Details
   const rows = institutional
     ? [
-        ["Institution", member.name],
-        ["Contact Person", member.contactPerson],
-        ["Membership ID", member.membershipId],
+        ["Institution", member.name, { font: BOLD }],
+        ["Contact Person", member.contactPerson, {}],
+        ["Membership ID", member.membershipId, { font: BOLD, color: NAVY, spacing: 0.25 }],
       ]
     : [
-        ["Name", member.name],
-        ["Father's Name", member.fatherName],
-        ["Date of Birth", member.dob ? dottedDate(member.dob) : ""],
-        ["Membership ID", member.membershipId],
+        ["Name", member.name, { font: BOLD }],
+        ["Father's Name", member.fatherName, {}],
+        ["Date of Birth", member.dob ? dottedDate(member.dob) : "", {}],
+        ["Membership ID", member.membershipId, { font: BOLD, color: NAVY, spacing: 0.25 }],
       ];
-  const LX = 62.1;
-  const VX = 106.9;
+  const VX = cx + 64 * S + 6 * S;
+  const top = py + bh + 6 * S;
   rows
     .filter(([, value]) => value)
-    .forEach(([label, value], i) => {
-      const y = 69.5 + i * 10.15;
-      line(doc, label, LX, y, { font: BOLD, size: 5.6 });
-      line(doc, value, VX, y, { size: 5.6, width: W - 8 - VX, minSize: 4.4 });
+    .forEach(([label, value, style], i) => {
+      const y = top + 8.5 * S + i * 14.1 * S;
+      line(doc, label, cx, y, { font: BOLD, size: 7 * S, color: LABEL });
+      line(doc, value, VX, y, { size: 8.5 * S, width: R - VX, minSize: 4.6, ...style });
     });
 
-  // Member's signature between two light rules, bottom left
-  doc.moveTo(px, 123.4).lineTo(px + pw, 123.4).lineWidth(0.3).stroke(LINE);
-  doc.moveTo(px, 133.4).lineTo(px + pw, 133.4).lineWidth(0.3).stroke(LINE);
-  drawImage(doc, member.documents && member.documents.signature, px + 2, 124.2, pw - 4, 8.4);
-  const signLabel = institutional ? "Authorized Signature" : "Member's Signature";
-  line(doc, signLabel, px + pw / 2, 143.8, { font: BOLD, size: 5.2, width: 52, align: "center" });
+  // Signatures on one level: the member's bottom left, the Secretary's bottom right. Both rules
+  // and the first label of each ("Member's Signature" / "Secretary") line up.
+  const sigLine = H - 12 * S - 17 * S;
+  drawImage(doc, member.documents && member.documents.signature, L + 4 * S, sigLine - 19 * S, 76 * S, 18 * S, { valign: "bottom" });
+  signatureBlock(doc, L, sigLine, [[institutional ? "Authorized Signature" : "Member's Signature", BOLD, 6.5 * S, TEXT]]);
 
-  // Secretary's signature, bottom right
-  doc.image(SECRETARY_SIGNATURE, 206.5, 121.5, { fit: [26, 14], align: "center", valign: "center" });
-  line(doc, "Secretary", 219.5, 143.4, { font: BOLD, size: 5.2, width: 40, align: "center" });
-  line(doc, "Issuing Authority", 219.5, 149.3, { font: BOLD, size: 5.2, width: 40, align: "center" });
+  const rx = R - 84 * S;
+  doc.image(SECRETARY_SIGNATURE, rx + 10 * S, sigLine - 19 * S, { fit: [64 * S, 18 * S], align: "center", valign: "bottom" });
+  signatureBlock(doc, rx, sigLine, [
+    ["Secretary", BOLD, 6.5 * S, TEXT],
+    ["Issuing Authority", REGULAR, 6 * S, LABEL],
+  ]);
 }
 
 async function drawBack(doc, member) {
   cardBorder(doc);
 
-  // QR code where the printed design has its barcode: opens the verify page
+  const L = 13 * S;
+  const R = W - 13 * S;
+  const T = 12 * S;
+
+  // Right column: Valid Till and the QR code (opens the verify page)
+  const colW = 62 * S;
+  const colX = R - colW;
+  const colC = colX + colW / 2;
+  line(doc, "Valid Till", colC, T + 5 * S, { font: BOLD, size: 6 * S, color: LABEL, align: "center" });
+  line(doc, member.expiryDate ? dottedDate(member.expiryDate) : "Lifetime", colC, T + 14.5 * S, { font: BOLD, size: 8 * S, color: NAVY, align: "center" });
+  const box = 58 * S;
+  const boxX = colC - box / 2;
+  const boxY = T + 19 * S;
+  doc.rect(boxX, boxY, box, box).fill("#FFFFFF");
+  doc.rect(boxX, boxY, box, box).lineWidth(S).stroke(PHOTO_BORDER);
   const qr = await QRCode.toBuffer(verifyUrl(member), { margin: 0, width: 400, errorCorrectionLevel: "L", color: { dark: "#000000", light: "#ffffff" } });
-  doc.image(qr, 6.3, 5, { width: 25, height: 25 });
+  doc.image(qr, boxX + 3 * S, boxY + 3 * S, { width: box - 6 * S, height: box - 6 * S });
 
-  // Valid till, top right
-  line(doc, `Valid Till: ${member.expiryDate ? dottedDate(member.expiryDate) : "Lifetime"}`, 238.5, 15.2, { font: BOLD, size: 5.6, align: "right" });
+  // Left: details
+  const VX = L + 80 * S + 6 * S;
+  const VW = colX - 10 * S - VX;
+  const LS = 7 * S;
+  const VS = 8 * S;
+  const step = 10 * S + 4 * S;
+  const label = (text, y) => line(doc, text, L, y, { font: BOLD, size: LS, color: LABEL });
 
-  const LX = 6.3;
-  const VX = 87.6;
-  const SIZE = 5.6;
-  const row = (label, y) => line(doc, label, LX, y, { font: BOLD, size: SIZE });
-
-  row("Date of Membership", 38.8);
-  line(doc, dottedDate(member.joinDate), VX, 38.8, { size: SIZE });
-  row("Membership ID", 48.3);
-  line(doc, member.membershipId, VX, 48.3, { size: SIZE });
+  let y = T + 7.5 * S;
+  label("Date of Membership", y);
+  line(doc, dottedDate(member.joinDate), VX, y, { size: VS });
+  y += step;
+  label("Membership ID", y);
+  line(doc, member.membershipId, VX, y, { font: BOLD, size: VS, color: NAVY, spacing: 0.25 });
+  y += step;
 
   // Address: up to 3 lines; the font shrinks if it needs more.
   const address = addressText(member);
-  const AW = 112;
-  const ADDR_GAP = -0.1;
-  row("Address", 59.7);
-  let s = SIZE;
+  label("Address", y);
+  let s = VS;
   doc.font(REGULAR);
-  const lines = () => Math.round(doc.fontSize(s).heightOfString(address || " ", { width: AW, lineGap: ADDR_GAP }) / (doc.currentLineHeight(true) + ADDR_GAP));
+  const lineH = () => doc.fontSize(s).currentLineHeight(true);
+  const lines = () => Math.round(doc.fontSize(s).heightOfString(address || " ", { width: VW }) / lineH());
   while (s > 4.4 && lines() > 3) s -= 0.1;
   const n = Math.min(3, Math.max(1, lines()));
-  const step = doc.fontSize(s).currentLineHeight(true) + ADDR_GAP;
-  doc.fillColor(TEXT).text(address, VX, 59.7, { width: AW, lineGap: ADDR_GAP, baseline: "alphabetic", height: 3 * step + 2, ellipsis: true });
+  doc.fillColor(TEXT).text(address, VX, y, { width: VW, baseline: "alphabetic", height: 3 * lineH() + 2, ellipsis: true });
+  y += (n - 1) * lineH() + step;
 
-  const mobileY = 59.7 + (n - 1) * step + 9.6;
-  row("Mobile Number", mobileY);
-  line(doc, member.whatsapp, VX, mobileY, { size: SIZE });
+  label("Mobile Number", y);
+  line(doc, member.whatsapp, VX, y, { size: VS });
+
+  // Navy rule under whichever is lower: the details or the QR code
+  const ruleY = Math.max(y + 4 * S, boxY + box) + 5 * S;
+  doc.moveTo(L, ruleY).lineTo(R, ruleY).lineWidth(S).stroke(NAVY);
 
   // Instructions
-  line(doc, "INSTRUCTIONS", LX, 93.4, { font: BOLD, size: 6 });
+  line(doc, "INSTRUCTIONS", L, ruleY + 5 * S + 6 * S, { font: BOLD, size: 7 * S, color: NAVY, spacing: 0.4 });
   const items = [
-    "1. This card is issued only for identification and must be produced on demand.",
-    "2. Loss of this card should be reported immediately in writing to the issuing authority and the police.",
-    "3. This card must be surrendered on cessation of membership.",
-    "4. Disciplinary action will be taken in case of misuse of this card.",
-    `5. If found please return this to the ${RETURN_ADDRESS}`,
+    "This card is issued only for identification and must be produced on demand.",
+    "Loss of this card should be reported immediately in writing to the issuing authority and the police.",
+    "This card must be surrendered on cessation of membership.",
+    "Disciplinary action will be taken in case of misuse of this card.",
+    `If found please return this to the ${RETURN_ADDRESS}`,
   ];
-  const IX = 7.5;
-  const IW = W - 5 - IX;
-  // One font size for all items: the largest at which items 1–4 each fit on one line.
-  doc.font(REGULAR);
-  let is = 5.6;
-  while (is > 4.2 && items.slice(0, 4).some((t) => doc.fontSize(is).widthOfString(t) > IW)) is -= 0.1;
+  const NX = L;
+  const IX = L + 10 * S;
+  const IW = R - IX;
+  let is = 6.3 * S;
+  const lineGap = is * 0.3;
+  // Shrink the list a little if it would run past the bottom border.
+  const listTop = ruleY + 5 * S + 9 * S;
+  const bottom = H - 12 * S;
+  const listHeight = () => items.reduce((h, t) => h + doc.font(REGULAR).fontSize(is).heightOfString(t, { width: IW, lineGap }), 0);
+  while (is > 3.8 && listTop + listHeight() > bottom) is -= 0.1;
+  let iy = listTop;
   items.forEach((t, i) => {
-    doc.font(REGULAR).fontSize(is).fillColor(TEXT).text(t, IX, 103.6 + i * 9.1, { width: IW, lineGap: 0.6, baseline: "alphabetic", height: NO_PAGE_BREAK });
+    doc.font(REGULAR).fontSize(is).fillColor(TEXT);
+    doc.text(`${i + 1}.`, NX, iy, { width: IX - NX, lineBreak: false, height: NO_PAGE_BREAK });
+    doc.text(t, IX, iy, { width: IW, lineGap, height: NO_PAGE_BREAK });
+    iy += doc.heightOfString(t, { width: IW, lineGap });
   });
 }
 

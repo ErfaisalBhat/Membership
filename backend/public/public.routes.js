@@ -56,9 +56,12 @@ router.get("/config", (req, res) => {
 });
 
 // GET /api/public/members?search=&type=&status=&page=
-// Only members who consented are listed, and never with contact details.
+// Listed members only, never with contact details. Debarred members are left out (they come
+// back when reinstated).
 router.get("/members", async (req, res) => {
   const filter = { ...buildMemberFilter(req.query, ["name", "membershipId"]), showInPublicList: true };
+  if (filter.status === "INACTIVE") return res.json({ items: [], total: 0, page: 1, pages: 1 });
+  if (!filter.status) filter.status = { $ne: "INACTIVE" };
   const { page, limit, skip } = pagination(req.query, 50);
   const [items, total] = await Promise.all([
     Member.find(filter)
@@ -85,7 +88,22 @@ const validToken = (t) => /^[a-f0-9]{32}$/.test(String(t || ""));
 router.get("/verify/:token", async (req, res) => {
   if (!validToken(req.params.token)) return res.status(404).json({ message: "No membership found for this card." });
   const m = await Member.findOne({ verifyToken: req.params.token }).lean();
-  if (!m) return res.status(404).json({ message: "No membership found for this card." });
+  if (!m) {
+    // The card of a plan that was changed (upgrade / downgrade): no longer valid.
+    const old = await Member.findOne({ "planHistory.verifyToken": req.params.token }, "name planHistory").lean();
+    const plan = old && old.planHistory.find((p) => p.verifyToken === req.params.token);
+    if (!plan) return res.status(404).json({ message: "No membership found for this card." });
+    return res.json({
+      name: old.name,
+      membershipId: plan.membershipId,
+      membershipType: plan.membershipType,
+      typeLabel: typeLabel(plan.membershipType),
+      status: "REPLACED",
+      endedOn: plan.endedOn,
+      changedToLabel: typeLabel(plan.changedTo),
+      hasPhoto: false,
+    });
+  }
   res.json({
     name: m.name,
     membershipId: m.membershipId,

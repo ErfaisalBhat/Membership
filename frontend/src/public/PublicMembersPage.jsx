@@ -49,7 +49,7 @@ export default function PublicMembersPage() {
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-10 sm:px-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Members directory</h1>
-        <p className="mt-1 text-sm text-slate-500">Members who have agreed to be listed publicly. Contact details are never shown.</p>
+        <p className="mt-1 text-sm text-slate-500">Members of the Society. Contact details are never shown.</p>
       </div>
 
       <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-xs sm:flex-row">
@@ -73,7 +73,6 @@ export default function PublicMembersPage() {
           <option value="">All statuses</option>
           <option value="ACTIVE">Active</option>
           <option value="EXPIRED">Expired</option>
-          <option value="INACTIVE">Debarred</option>
         </select>
       </div>
 

@@ -10,6 +10,8 @@ export function MemberAuthProvider({ children }) {
   const [account, setAccount] = useState(null); // { member, renewal, onlinePayments, plans }
   // Just logged in with an email that holds several plans: the page asks which one to open.
   const [choosingPlan, setChoosingPlan] = useState(false);
+  // Why the member cannot log in (e.g. their membership was debarred), shown on the login page.
+  const [debarredNotice, setDebarredNotice] = useState("");
 
   useEffect(() => {
     if (status !== "checking") return;
@@ -18,14 +20,16 @@ export function MemberAuthProvider({ children }) {
         setAccount(data);
         setStatus("in");
       })
-      .catch(() => {
+      .catch((e) => {
         memberTokenStore.clear();
+        if (e.code === "DEBARRED") setDebarredNotice(e.message);
         setStatus("out");
       });
   }, [status]);
 
   useEffect(() => {
-    const end = () => {
+    const end = (e) => {
+      if (e.detail?.code === "DEBARRED") setDebarredNotice(e.detail.message);
       setAccount(null);
       setStatus("out");
     };
@@ -64,8 +68,8 @@ export function MemberAuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ status, account, setAccount, requestCode, verifyCode, logout, switchPlan, choosingPlan, setChoosingPlan }),
-    [status, account, requestCode, verifyCode, logout, switchPlan, choosingPlan]
+    () => ({ status, account, setAccount, requestCode, verifyCode, logout, switchPlan, choosingPlan, setChoosingPlan, debarredNotice, setDebarredNotice }),
+    [status, account, requestCode, verifyCode, logout, switchPlan, choosingPlan, debarredNotice]
   );
   return <MemberAuthContext.Provider value={value}>{children}</MemberAuthContext.Provider>;
 }

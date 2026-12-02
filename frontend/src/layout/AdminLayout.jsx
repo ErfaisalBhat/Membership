@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { useConfig } from "../api/useConfig";
 import { api } from "../api/client";
@@ -8,18 +8,22 @@ import Icon from "../ui/icons";
 
 // Dark, institutional sidebar: white text, a thin white bar marks the active page.
 // When collapsed only the icons show; the label appears as a tooltip.
-function NavItem({ to, end, icon, label, collapsed, badge }) {
+// `exclude`: a sub-path that has its own menu item, so this item should not light up on it.
+function NavItem({ to, end, icon, label, collapsed, badge, exclude }) {
+  const { pathname } = useLocation();
+  const excluded = exclude && pathname.startsWith(exclude);
   return (
     <NavLink
       to={to}
       end={end}
       title={collapsed ? label : undefined}
       aria-label={collapsed ? label : undefined}
-      className={({ isActive }) =>
-        `relative flex items-center gap-3 border-l-2 py-2.5 text-sm ${collapsed ? "justify-center px-0" : "px-4"} ${
+      className={({ isActive: matched }) => {
+        const isActive = matched && !excluded;
+        return `relative flex items-center gap-3 border-l-2 py-2.5 text-sm ${collapsed ? "justify-center px-0" : "px-4"} ${
           isActive ? "border-white bg-white/10 font-semibold text-white" : "border-transparent text-zinc-300 hover:bg-white/5 hover:text-white"
-        }`
-      }
+        }`;
+      }}
     >
       <Icon name={icon} className="h-4 w-4 shrink-0" />
       {!collapsed && <span className="flex-1 truncate">{label}</span>}
@@ -53,10 +57,10 @@ function Sidebar({ pending, collapsed = false, onToggle }) {
       </div>
       <nav className="flex-1 space-y-0.5" aria-label="Admin">
         <NavItem to="/admin" end icon="dashboard" label="Dashboard" collapsed={collapsed} />
-        <NavItem to="/admin/members" icon="users" label="Members" collapsed={collapsed} />
-        <NavItem to="/admin/applications" icon="inbox" label="Applications" collapsed={collapsed} badge={pending} />
-        <NavItem to="/admin/fees" icon="id" label="Plan fees" collapsed={collapsed} />
-        <NavItem to="/admin/members/new" icon="plus" label="Add member" collapsed={collapsed} />
+        <NavItem to="/admin/members/new" icon="plus" label="Add Members" collapsed={collapsed} />
+        <NavItem to="/admin/applications" icon="inbox" label="Approvals" collapsed={collapsed} badge={pending} />
+        <NavItem to="/admin/members" icon="users" label="Members" collapsed={collapsed} exclude="/admin/members/new" />
+        <NavItem to="/admin/fees" icon="id" label="Fees" collapsed={collapsed} />
       </nav>
       <div className="border-t border-white/10 py-3">
         <NavItem to="/admin/password" icon="key" label="Change password" collapsed={collapsed} />
@@ -69,6 +73,12 @@ export default function AdminLayout() {
   const { username, logout } = useAuth();
   const { config } = useConfig();
   const location = useLocation();
+  const navigate = useNavigate();
+  // Log Out goes to the website's home page (not back to the admin login form).
+  const logOut = () => {
+    navigate("/", { replace: true });
+    logout();
+  };
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [pending, setPending] = useState(0);
@@ -119,10 +129,10 @@ export default function AdminLayout() {
             <span className="hidden text-sm text-zinc-700 capitalize sm:inline">{username}</span>
             <button
               type="button"
-              onClick={logout}
+              onClick={logOut}
               className="inline-flex items-center gap-2 border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100"
             >
-              <Icon name="logout" className="h-4 w-4 shrink-0" /> Log out
+              <Icon name="logout" className="h-4 w-4 shrink-0" /> Log Out
             </button>
           </div>
         </header>

@@ -7,7 +7,11 @@ const { normalizeEmail, isValidEmail, validateSelfUpdate } = require("../members
 const { serializeOwnMember, effectiveStatus, typeLabel } = require("../members/serialize");
 const { renewalInfo } = require("../members/renewal");
 const { createCode, checkCode, CODE_MINUTES } = require("../auth/otp");
-const { createSession, endSession, requireMember, MEMBER_SESSION_HOURS } = require("../auth/sessions");
+const { createSession, endSession, requireMember, MEMBER_SESSION_HOURS, DEBARRED_MESSAGE } = require("../auth/sessions");
+
+// Debarred memberships (status INACTIVE) cannot log in.
+const NOT_DEBARRED = { status: { $ne: "INACTIVE" } };
+const debarred = (res) => res.status(403).json({ message: DEBARRED_MESSAGE, code: "DEBARRED" });
 const { sendCodeEmail, trySend } = require("../mail/mailer");
 const { generateIdCard } = require("../idcard/idCard");
 const { generateReceipt } = require("../idcard/receipt");
@@ -30,7 +34,7 @@ const loginLimiter = rateLimit({
 // One person (email) can hold several plans, one member record each. They log in to one and
 // can switch to the others (POST /switch).
 async function plansOf(email) {
-  const members = await Member.find({ email }, "membershipId membershipType status expiryDate joinDate").sort({ joinDate: 1, _id: 1 }).lean();
+  const members = await Member.find({ email, ...NOT_DEBARRED }, "membershipId membershipType status expiryDate joinDate").sort({ joinDate: 1, _id: 1 }).lean();
   return members.map((m) => ({
     _id: m._id,
     membershipId: m.membershipId,
@@ -57,6 +61,8 @@ router.post("/otp", loginLimiter, async (req, res) => {
   if (!isValidEmail(email)) return res.status(400).json({ message: "Enter a valid email address.", errors: { email: "Enter a valid email address." } });
   let emailLogOnly = false;
   if (await Member.exists({ email })) {
+    // A debarred member is told so here, and no code is sent.
+    if (!(await Member.exists({ email, ...NOT_DEBARRED }))) return debarred(res);
     const code = await createCode(email, "LOGIN");
     const result = await trySend(() => sendCodeEmail(email, code, "LOGIN", CODE_MINUTES));
     if (!result.sent) return res.status(502).json({ message: "We could not send the email. Please try again later." });
@@ -70,7 +76,8 @@ router.post("/verify", loginLimiter, async (req, res) => {
   const email = normalizeEmail(req.body && req.body.email);
   await checkCode(email, "LOGIN", req.body && req.body.code);
   // Several plans: the first one is opened; the page then asks which plan to show.
-  const member = await Member.findOne({ email }).sort({ joinDate: 1, _id: 1 });
+  const member = await Member.findOne({ email, ...NOT_DEBARRED }).sort({ joinDate: 1, _id: 1 });
+  if (!member && (await Member.exists({ email }))) return debarred(res); // debarred after the code was sent
   if (!member) return res.status(400).json({ message: "This code has expired. Please ask for a new code." });
   const token = await createSession("MEMBER", member._id, MEMBER_SESSION_HOURS);
   res.json({ token, ...(await accountResponse(member)) });
@@ -86,7 +93,7 @@ router.get("/me", async (req, res) => {
 // POST /api/account/switch { memberId } — open another plan of the same person (same email).
 router.post("/switch", async (req, res) => {
   const memberId = req.body && req.body.memberId;
-  const member = mongoose.isValidObjectId(memberId) ? await Member.findOne({ _id: memberId, email: req.member.email }) : null;
+  const member = mongoose.isValidObjectId(memberId) ? await Member.findOne({ _id: memberId, email: req.member.email, ...NOT_DEBARRED }) : null;
   if (!member) return res.status(404).json({ message: "Membership not found." });
   const token = await createSession("MEMBER", member._id, MEMBER_SESSION_HOURS);
   await endSession(req.sessionToken);

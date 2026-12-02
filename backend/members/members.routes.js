@@ -1,10 +1,11 @@
+const crypto = require("crypto");
 const express = require("express");
 const mongoose = require("mongoose");
 const Member = require("./Member");
 const { requireAdmin } = require("../auth/requireAdmin");
-const { MEMBERSHIP_TYPES } = require("../config/membership");
-const { validateMember, validatePayment, normalizeEmail } = require("./validateMember");
-const { nextMembershipId, normalizeMembershipId, membershipIdProblem } = require("./membershipId");
+const { MEMBERSHIP_TYPES, isMembershipType, isAdminOnlyType } = require("../config/membership");
+const { validateMember, validatePayment } = require("./validateMember");
+const { idInUse, nextMembershipId, normalizeMembershipId, membershipIdProblem } = require("./membershipId");
 const { computeExpiry, todayIST } = require("../shared/dates");
 const { buildMemberFilter, pagination } = require("./query");
 const { serializeMember, serializeRow } = require("./serialize");
@@ -22,9 +23,7 @@ const {
   filePath,
   removeStoredFiles,
   removeUploaded,
-  copyStoredFile,
   isDocumentField,
-  DOCUMENT_FIELDS,
 } = require("../documents/upload");
 
 const router = express.Router();
@@ -55,17 +54,17 @@ function validationFailed(res, errors) {
   return res.status(400).json({ message: "Please correct the highlighted fields.", errors });
 }
 
-const ID_TAKEN = "Another member already has this membership ID.";
+const ID_TAKEN = "This membership ID is already used, or was used before by a plan that was changed.";
 
-// One person (email) can hold several plans, one record each.
-const planTaken = (type) =>
-  `This person already has the ${MEMBERSHIP_TYPES[type] ? MEMBERSHIP_TYPES[type].label : type} plan. Choose another plan.`;
+// One person (email) = one member = one plan = one membership ID.
+const EMAIL_TAKEN = "Another member already uses this email address.";
+async function memberWithEmail(email, exceptId = null) {
+  return Member.findOne({ email, ...(exceptId ? { _id: { $ne: exceptId } } : {}) }, "membershipId").lean();
+}
 
-// "" when the ID may be used for this record: the person's own other plans may share it,
-// nobody else may. exceptId: the member being edited.
-async function idProblem(membershipId, { email, membershipType }, exceptId = null) {
-  const holders = await Member.find({ membershipId, ...(exceptId ? { _id: { $ne: exceptId } } : {}) }, "email membershipType").lean();
-  return holders.some((h) => h.email !== email || h.membershipType === membershipType) ? ID_TAKEN : "";
+// "" when the ID may be used for this record. exceptId: the member being edited.
+async function idProblem(membershipId, exceptId = null) {
+  return (await idInUse(membershipId, exceptId)) ? ID_TAKEN : "";
 }
 
 // GET /api/members?search=&type=&status=&expiring=30&page=&limit=
@@ -104,34 +103,17 @@ router.post("/", memberUpload, async (req, res) => {
     return res.status(400).json({ message: "Invalid form data." });
   }
 
-  // "Add another plan" for an existing member (copyFrom = that member's record): their
-  // documents that were not uploaded again are copied over.
-  let source = null;
-  if (input.copyFrom) {
-    source = mongoose.isValidObjectId(input.copyFrom) ? await Member.findById(input.copyFrom) : null;
-    if (!source) {
-      await removeUploaded(files);
-      return res.status(400).json({ message: "The member to add a plan for was not found." });
-    }
-    for (const key of Object.keys(DOCUMENT_FIELDS)) {
-      if (files[key]) continue;
-      const copy = await copyStoredFile(source.documents && source.documents[key]);
-      if (copy) files[key] = copy;
-    }
-  }
-  // Same person (email unchanged): their Aadhaar (DigiLocker) check carries over.
-  const samePerson = !!source && normalizeEmail(input.email) === source.email;
-  const aadhaarVerified = samePerson && !!(source.aadhaar && source.aadhaar.verified);
-
-  const { data, errors } = validateMember(input, { files, aadhaarVerified });
+  const { data, errors } = validateMember(input, { files });
   Object.assign(errors, await checkFileContents(files));
-  if (!errors.email && !errors.membershipType && (await Member.exists({ email: data.email, membershipType: data.membershipType }))) {
-    errors.membershipType = planTaken(data.membershipType);
+  // One person, one plan: someone who is already a member changes plan with Upgrade / Downgrade.
+  const existing = !errors.email && (await memberWithEmail(data.email));
+  if (existing) {
+    errors.email = `This person is already a member (${existing.membershipId}). Open that member and use "Upgrade / Downgrade plan" to change their plan.`;
   }
   // Membership ID typed by the admin (optional): empty = the next number automatically.
   const typedId = normalizeMembershipId(input.membershipId);
   if (typedId) {
-    const problem = membershipIdProblem(typedId) || (await idProblem(typedId, data));
+    const problem = membershipIdProblem(typedId) || (await idProblem(typedId));
     if (problem) errors.membershipId = problem;
   }
   if (Object.keys(errors).length) {
@@ -140,15 +122,13 @@ router.post("/", memberUpload, async (req, res) => {
   }
 
   const { payment, ...fields } = data;
-  if (aadhaarVerified) fields.aadhaar = source.aadhaar.toObject();
-  // An institution's PAN checked before stays verified when it is unchanged.
-  if (samePerson && source.pan && source.pan.verified && source.pan.number === fields.pan.number) fields.pan = source.pan.toObject();
   const expiryDate = computeExpiry(data.joinDate, MEMBERSHIP_TYPES[data.membershipType].validityMonths);
   const member = new Member({
     ...fields,
     membershipId: typedId || (await nextMembershipId(data.membershipType)),
     status: expiryDate && expiryDate < todayIST() ? "EXPIRED" : "ACTIVE",
     source: "ADMIN",
+    planStartDate: data.joinDate,
     expiryDate,
     documents: Object.fromEntries(Object.entries(files).map(([k, f]) => [k, toStoredFile(f)])),
   });
@@ -159,7 +139,7 @@ router.post("/", memberUpload, async (req, res) => {
   } catch (err) {
     await removeUploaded(files);
     if (err.code === 11000 && err.keyPattern && err.keyPattern.email) {
-      return validationFailed(res, { membershipType: planTaken(data.membershipType) });
+      return validationFailed(res, { email: EMAIL_TAKEN });
     }
     if (err.code === 11000 && err.keyPattern && err.keyPattern.membershipId) {
       return validationFailed(res, { membershipId: ID_TAKEN });
@@ -198,15 +178,15 @@ router.put("/:id", memberUpload, async (req, res) => {
 
   const { data, errors } = validateMember(input, { files, existing: member });
   Object.assign(errors, await checkFileContents(files));
-  const PLAN_EMAIL_TAKEN = "Another member with this email address already has this plan.";
-  if (!errors.email && (await Member.exists({ email: data.email, membershipType: member.membershipType, _id: { $ne: member._id } }))) {
-    errors.email = PLAN_EMAIL_TAKEN;
+  // A changed email must not be another member's (one person, one member record).
+  if (!errors.email && data.email !== member.email && (await memberWithEmail(data.email, member._id))) {
+    errors.email = EMAIL_TAKEN;
   }
-  // Membership ID: may be changed, but never to one another member (another person) has.
+  // Membership ID: may be changed, but never to one another member has or a retired one.
   const typedId = normalizeMembershipId(input.membershipId);
   if (!typedId) errors.membershipId = "Enter the membership ID.";
   else if (typedId !== member.membershipId) {
-    const problem = membershipIdProblem(typedId) || (await idProblem(typedId, data, member._id));
+    const problem = membershipIdProblem(typedId) || (await idProblem(typedId, member._id));
     if (problem) errors.membershipId = problem;
     else data.membershipId = typedId;
   }
@@ -228,7 +208,7 @@ router.put("/:id", memberUpload, async (req, res) => {
   } catch (err) {
     await removeUploaded(files);
     if (err.code === 11000 && err.keyPattern && err.keyPattern.email) {
-      return validationFailed(res, { email: PLAN_EMAIL_TAKEN });
+      return validationFailed(res, { email: EMAIL_TAKEN });
     }
     if (err.code === 11000 && err.keyPattern && err.keyPattern.membershipId) {
       return validationFailed(res, { membershipId: ID_TAKEN });
@@ -269,7 +249,79 @@ router.post("/:id/renew", async (req, res) => {
   res.json({ member: serializeMember(member), email });
 });
 
-// POST /api/members/:id/status  { action: "deactivate", reason } | { action: "reinstate" }
+// POST /api/members/:id/change-plan  { membershipType, amount, mode, reference, date }
+// Upgrade / downgrade: the member moves to another plan on this same record. The current plan
+// ends on the change (payment) date and goes to planHistory; its membership ID and the QR of its
+// ID card are retired. The new plan gets a brand-new ID and its validity runs from that date.
+router.post("/:id/change-plan", async (req, res) => {
+  const member = await loadMember(req, res);
+  if (!member) return;
+  if (member.status === "INACTIVE") {
+    return res.status(400).json({ message: "This member is debarred. Reinstate them before changing the plan." });
+  }
+
+  const body = req.body || {};
+  const newType = String(body.membershipType || "");
+  const errors = {};
+  if (!isMembershipType(newType)) errors.membershipType = "Select the new plan.";
+  else if (newType === member.membershipType) errors.membershipType = "This is already the member's plan.";
+  // The Institutional plan has other details (contact person, PAN) than a person's plans.
+  else if (member.membershipType === "INSTITUTIONAL") errors.membershipType = "An institution can only hold the Institutional plan.";
+  else if (newType === "INSTITUTIONAL") errors.membershipType = "The Institutional plan is for institutions. Register the institution as a new member.";
+  // People registered earlier may have a separate record for the new plan.
+  else if (await Member.exists({ email: member.email, membershipType: newType, _id: { $ne: member._id } })) {
+    errors.membershipType = "This person already has a separate record with this plan (from before). Open that record instead.";
+  }
+
+  // Honorary / Emeritus are conferred free.
+  const paymentInput = isAdminOnlyType(newType) ? { ...body, amount: 0, mode: "Waived" } : body;
+  const payment = validatePayment(paymentInput, errors, { defaultDate: todayIST(), prefix: "payment" });
+  const changeDate = payment.date;
+  const planStart = member.planStartDate || member.joinDate;
+  if (changeDate && !errors["payment.date"] && planStart && changeDate < planStart) {
+    errors["payment.date"] = "The change date cannot be before the current plan started.";
+  }
+  const newExpiry = isMembershipType(newType) && changeDate ? computeExpiry(changeDate, MEMBERSHIP_TYPES[newType].validityMonths) : null;
+  if (newExpiry && newExpiry < todayIST() && !errors["payment.date"]) {
+    errors["payment.date"] = "This date would give a period that has already ended.";
+  }
+  if (Object.keys(errors).length) return validationFailed(res, errors);
+
+  const newId = await nextMembershipId(newType);
+  member.planHistory.push({
+    membershipType: member.membershipType,
+    membershipId: member.membershipId,
+    verifyToken: member.verifyToken,
+    from: planStart,
+    endedOn: changeDate,
+    expiryDate: member.expiryDate,
+    changedTo: newType,
+    changedToId: newId,
+  });
+  member.membershipType = newType;
+  member.membershipId = newId;
+  member.verifyToken = crypto.randomBytes(16).toString("hex"); // the old card's QR stops verifying
+  member.planStartDate = changeDate;
+  member.expiryDate = newExpiry;
+  member.status = "ACTIVE";
+  member.statusReason = "";
+  member.remindersSent = [];
+  const entry = await addPayment(member, { kind: "CHANGE", ...payment, periodFrom: changeDate, periodTo: newExpiry });
+
+  try {
+    await member.save();
+  } catch (err) {
+    if (err.code === 11000 && err.keyPattern && err.keyPattern.email) {
+      return validationFailed(res, { membershipType: "This person already has a separate record with this plan (from before). Open that record instead." });
+    }
+    throw err;
+  }
+
+  const email = await trySend(() => sendCardEmail(member, "planChange", { payment: entry }));
+  res.json({ member: serializeMember(member), email });
+});
+
+// POST /api/members/:id/status { action: "deactivate", reason } | { action: "reinstate" }
 router.post("/:id/status", async (req, res) => {
   const member = await loadMember(req, res);
   if (!member) return;

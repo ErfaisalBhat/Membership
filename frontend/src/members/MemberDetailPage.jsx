@@ -7,8 +7,12 @@ import StatusBadge from "../ui/StatusBadge";
 import Icon from "../ui/icons";
 import FileViewer from "../ui/FileViewer";
 import { Alert, Card, Details, Spinner, buttonClass } from "../ui/form";
+import ChangePlanPanel from "./ChangePlanPanel";
 import RenewPanel from "./RenewPanel";
 import StatusPanel from "./StatusPanel";
+
+const PAYMENT_KINDS = { NEW: "New membership", RENEWAL: "Renewal", CHANGE: "Plan change" };
+const typeLabel = (config, key) => config.membershipTypes.find((t) => t.key === key)?.label || key;
 
 const DOC_LABELS = {
   photo: "Passport size photograph",
@@ -182,17 +186,32 @@ export default function MemberDetailPage() {
             <Link to={`/admin/members/${id}/edit`} className={buttonClass.secondary}>
               Edit details
             </Link>
-            {otherPlans.length + 1 < config.membershipTypes.length && (
-              <Link to={`/admin/members/new?from=${id}`} className={buttonClass.secondary}>
-                Add another plan
-              </Link>
-            )}
           </div>
         </div>
       </Card>
 
+      {member.planHistory?.length > 0 && (
+        <Card title="Plan history" padded={false}>
+          <ul className="divide-y divide-slate-100">
+            {[...member.planHistory].reverse().map((p) => (
+              <li key={p._id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+                <span className="min-w-0">
+                  <span className="font-medium text-slate-900">{typeLabel(config, p.membershipType)}</span>
+                  <span className="ml-2 font-mono text-sm text-slate-500 line-through">{p.membershipId}</span>
+                  <span className="block text-xs text-slate-500">
+                    {formatDate(p.from)} – {formatDate(p.endedOn)} · Changed to {typeLabel(config, p.changedTo)} ({p.changedToId})
+                  </span>
+                </span>
+                <span className="rounded-sm bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Ended</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {/* People registered before "one person, one plan" may have a separate record per plan. */}
       {otherPlans.length > 0 && (
-        <Card title="Other plans of this member" padded={false}>
+        <Card title="Other records with this email (registered earlier)" padded={false}>
           <ul className="divide-y divide-slate-100">
             {otherPlans.map((p) => (
               <li key={p._id}>
@@ -293,7 +312,7 @@ export default function MemberDetailPage() {
                     <tr key={p._id}>
                       <td className="whitespace-nowrap px-4 py-3 tabular-nums">{formatDate(p.date)}</td>
                       <td className="px-4 py-3">
-                        {p.kind === "NEW" ? "New membership" : "Renewal"}
+                        {PAYMENT_KINDS[p.kind] || p.kind}
                         <div className="text-xs text-slate-500">
                           {formatDate(p.periodFrom)} – {p.periodTo ? formatDate(p.periodTo) : "Lifetime"}
                         </div>
@@ -339,10 +358,14 @@ export default function MemberDetailPage() {
                 <a href={verifyLink} target="_blank" rel="noreferrer" className="break-all text-brand-700 hover:underline">
                   {verifyLink}
                 </a>
-              </p>
-              <p className="text-xs text-slate-500">Members directory: {member.showInPublicList ? "listed (member consented)" : "not listed"}</p>
-            </div>
+              </p>            </div>
           </Card>
+
+          {member.status !== "INACTIVE" && (
+            <Collapsible key={`plan-${member.membershipId}`} title="Upgrade / Downgrade plan">
+              <ChangePlanPanel key={member.membershipId} member={member} config={config} onDone={updated} />
+            </Collapsible>
+          )}
 
           {canRenew && (
             <Collapsible key={`renew-${member.expiryDate}`} title="Record a renewal">

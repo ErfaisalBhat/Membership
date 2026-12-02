@@ -44,7 +44,9 @@ async function createMemberFromApplication(application, payment) {
     membershipId: await nextMembershipId(application.membershipType),
     status: "ACTIVE",
     source: "ONLINE",
+    showInPublicList: true, // every new member is listed (also applications sent before this rule)
     joinDate,
+    planStartDate: joinDate,
     expiryDate,
   });
   const entry = await addPayment(member, { kind: "NEW", ...payment, periodFrom: joinDate, periodTo: expiryDate });

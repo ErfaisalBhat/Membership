@@ -194,7 +194,9 @@ function validateMember(input, { files = {}, existing = null, mode = "admin", aa
     if (!files[key] && !hasExisting) errors[`documents.${key}`] = "This document is required.";
   }
 
-  data.showInPublicList = yes(input.showInPublicList);
+  // Every new member is listed in the public members directory (name, ID, type, status and
+  // joining date only). The admin can still take one off it on the Edit member form.
+  data.showInPublicList = isNew ? true : yes(input.showInPublicList);
 
   if (mode === "public") {
     if (!yes(input.acceptTerms)) errors.acceptTerms = "Please read and accept the terms to continue.";
@@ -229,7 +231,7 @@ function validateSelfUpdate(input, member) {
   validateWhatsapp(input, errors, data);
   validateAddress(input, errors, data, { aadhaarVerified: !!(member.aadhaar && member.aadhaar.verified) });
   validateAffiliation(input, errors, data);
-  data.showInPublicList = yes(input.showInPublicList);
+  // The directory listing is set by the office, not changed from the member's account page.
   return { data, errors };
 }
 
