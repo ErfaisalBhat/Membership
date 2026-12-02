@@ -34,17 +34,12 @@ function LoginView() {
     setDebarredNotice(err.message);
     return true;
   };
-  const [logoFailed, setLogoFailed] = useState(false);
   return (
     <div className="bg-slate-50">
       <div className="mx-auto grid max-w-5xl items-center gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1fr_440px] lg:gap-16">
         {/* Left: the Society and what members can do here */}
         <div className="order-2 lg:order-1">
-          {!logoFailed && <img src="/logos/asssr.webp" alt="" className="h-16 w-auto" onError={() => setLogoFailed(true)} />}
           <p className="mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">Member Login</p>
-          <h2 className="mt-2 text-2xl font-semibold leading-snug tracking-tight text-slate-900 sm:text-3xl">
-            {config?.orgName || "Membership Portal"}
-          </h2>
           <div className="mt-4 h-0.5 w-12 bg-brand-700" aria-hidden="true" />
 
           <ul className="mt-8 divide-y divide-slate-200 border-y border-slate-200">
@@ -104,9 +99,7 @@ function LoginView() {
               ) : (
                 <>
               <h1 className="text-xl font-semibold text-slate-900">{step === "email" ? "Member Login" : "Enter Verification Code"}</h1>
-              <p className="mt-1 text-sm text-slate-500">
-                {step === "email" ? config?.orgName || "Membership Portal" : "Check your email for the 6-digit code."}
-              </p>
+              {step === "code" && <p className="mt-1 text-sm text-slate-500">Check your email for the 6-digit code.</p>}
 
               <div className="mt-6 border-t border-slate-100 pt-6">
                 <CodeForm
