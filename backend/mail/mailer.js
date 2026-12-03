@@ -32,7 +32,7 @@ function savePreview({ to, subject, html, attachments }) {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const base = `${stamp}-${subject.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}`;
     // A browser cannot show cid: images, so the preview carries the logo inline.
-    const logo = HAS_HEADER_LOGO ? `data:image/png;base64,${fs.readFileSync(HEADER_LOGO_FILE).toString("base64")}` : "";
+    const logo = HAS_HEADER_LOGO ? `data:image/jpeg;base64,${HEADER_LOGO_BYTES.toString("base64")}` : "";
     const page = logo ? html.split(`cid:${HEADER_LOGO_CID}`).join(logo) : html;
     fs.writeFileSync(path.join(PREVIEW_DIR, `${base}.html`), `<!-- To: ${esc(to)} | ${esc(subject)} -->\n${page}`);
     for (const a of attachments) fs.writeFileSync(path.join(PREVIEW_DIR, `${base}-${a.filename}`), a.content);
@@ -55,11 +55,16 @@ const HEADER_IMAGE = process.env.EMAIL_HEADER_IMAGE_URL || ""; // optional banne
 const LOGO_IMAGE = process.env.EMAIL_LOGO_URL || ""; // optional logo above the signature (https URL)
 
 // The Society's logo, sent inside each email (cid:) so it shows without a hosted image.
-const HEADER_LOGO_FILE = path.join(__dirname, "..", "idcard", "assets", "logo.png");
+// A small copy made for emails (220 x 245 px JPEG on white, about 19 KB, shown at half size so it
+// stays sharp on phones), so the email opens quickly. The full logo.png is 115 KB.
+const HEADER_LOGO_FILE = path.join(__dirname, "assets", "email-logo.jpg");
 const HEADER_LOGO_CID = "org-logo";
 const HAS_HEADER_LOGO = fs.existsSync(HEADER_LOGO_FILE);
+const HEADER_LOGO_BYTES = HAS_HEADER_LOGO ? fs.readFileSync(HEADER_LOGO_FILE) : null; // read once
 const headerLogoAttachment = () =>
-  HAS_HEADER_LOGO ? [{ filename: "logo.png", path: HEADER_LOGO_FILE, cid: HEADER_LOGO_CID, contentDisposition: "inline" }] : [];
+  HAS_HEADER_LOGO
+    ? [{ filename: "logo.jpg", content: HEADER_LOGO_BYTES, contentType: "image/jpeg", cid: HEADER_LOGO_CID, contentDisposition: "inline" }]
+    : [];
 
 const NAVY = "#1f3a68";
 const TEXT = "#1f2933";
@@ -130,7 +135,7 @@ function renderHtml({ title, greeting, blocks }) {
     ? `<img src="${esc(HEADER_IMAGE)}" alt="${esc(ORG_NAME)}" width="640" style="display:block;width:100%;max-width:640px;height:auto;border:0;">`
     : HAS_HEADER_LOGO
       ? // Just the logo, on white.
-        `<div style="padding:20px 24px 16px;text-align:center;"><img src="cid:${HEADER_LOGO_CID}" alt="${esc(ORG_NAME)}" width="74" height="80" style="display:inline-block;width:74px;height:80px;border:0;"></div>`
+        `<div style="padding:20px 24px 16px;text-align:center;"><img src="cid:${HEADER_LOGO_CID}" alt="${esc(ORG_NAME)}" width="110" height="123" style="display:inline-block;width:110px;height:123px;border:0;"></div>`
       : `<div style="background:${NAVY};padding:22px 24px;text-align:center;color:#ffffff;">
            <div style="font-size:12px;letter-spacing:3px;opacity:.8;">${esc(ORG_CODE)}</div>
            <div style="font-size:19px;font-weight:bold;margin-top:4px;">${esc(ORG_NAME)}</div>
