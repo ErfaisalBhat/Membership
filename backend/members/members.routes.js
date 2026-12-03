@@ -20,8 +20,9 @@ const {
   memberUpload,
   pickFiles,
   checkFileContents,
+  saveUploads,
   toStoredFile,
-  filePath,
+  sendStoredFile,
   removeStoredFiles,
   removeUploaded,
   isDocumentField,
@@ -122,6 +123,7 @@ router.post("/", memberUpload, async (req, res) => {
     return validationFailed(res, errors);
   }
 
+  await saveUploads(files, { label: `${data.name} (${data.email})` });
   const { payment, ...fields } = data;
   const expiryDate = computeExpiry(data.joinDate, MEMBERSHIP_TYPES[data.membershipType].validityMonths);
   const member = new Member({
@@ -198,6 +200,7 @@ router.put("/:id", memberUpload, async (req, res) => {
     return validationFailed(res, errors);
   }
 
+  await saveUploads(files, { label: `${data.membershipId || member.membershipId} ${data.name || member.name}` });
   const replaced = [];
   for (const [key, f] of Object.entries(files)) {
     if (member.documents[key] && member.documents[key].filename) replaced.push(member.documents[key].filename);
@@ -386,11 +389,7 @@ router.get("/:id/files/:kind", async (req, res) => {
   if (!member) return;
   const doc = member.documents && member.documents[req.params.kind];
   if (!doc || !doc.filename) return res.status(404).json({ message: "Document not uploaded." });
-  res.setHeader("Content-Type", doc.mimeType);
-  res.setHeader("Cache-Control", "private, no-store");
-  res.sendFile(filePath(doc.filename), (err) => {
-    if (err && !res.headersSent) res.status(404).json({ message: "File is missing on the server." });
-  });
+  await sendStoredFile(res, doc, { onMissing: () => res.status(404).json({ message: "The file could not be found." }) });
 });
 
 module.exports = router;

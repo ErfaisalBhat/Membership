@@ -72,6 +72,12 @@ const memberSchema = new mongoose.Schema(
       unique: true,
       default: () => crypto.randomBytes(16).toString("hex"),
     },
+    // The copy of the ID card in Google Drive (idcard/cardStore.js).
+    idCardFile: {
+      driveId: { type: String, default: "" },
+      fingerprint: { type: String, default: "" },
+      savedAt: { type: Date, default: null },
+    },
     // Keys like "2027-03-31:30" so each reminder is sent once per expiry date.
     remindersSent: { type: [String], default: [] },
   },

@@ -12,10 +12,10 @@ const { validatePayment } = require("../members/validateMember");
 const { serializeApplication } = require("../members/serialize");
 const { pagination } = require("../members/query");
 const { todayIST, displayDate } = require("../shared/dates");
-const { isDocumentField, filePath, removeStoredFiles, memberUpload, pickFiles, checkFileContents, removeUploaded } = require("../documents/upload");
+const { isDocumentField, sendStoredFile, removeStoredFiles, memberUpload, pickFiles, checkFileContents, removeUploaded } = require("../documents/upload");
 const {
   secretarySignatureInfo,
-  secretarySignaturePath,
+  secretarySignatureImage,
   currentSecretarySignature,
   saveSecretarySignature,
 } = require("../settings/secretarySignature");
@@ -95,9 +95,9 @@ router.get("/secretary-signature", (req, res) => {
 });
 
 // GET /api/admin/secretary-signature/image — the signature new members get now.
-router.get("/secretary-signature/image", (req, res) => {
+router.get("/secretary-signature/image", async (req, res) => {
   res.set("Cache-Control", "no-store");
-  res.sendFile(secretarySignaturePath(currentSecretarySignature()));
+  res.type("png").send(await secretarySignatureImage(currentSecretarySignature()));
 });
 
 // PUT /api/admin/secretary-signature (multipart, field "signature": a JPG or PNG)
@@ -162,11 +162,7 @@ router.get("/applications/:id/files/:kind", async (req, res) => {
   if (!application) return;
   const doc = application.documents && application.documents[req.params.kind];
   if (!doc || !doc.filename) return res.status(404).json({ message: "Document not uploaded." });
-  res.setHeader("Content-Type", doc.mimeType);
-  res.setHeader("Cache-Control", "private, no-store");
-  res.sendFile(filePath(doc.filename), (err) => {
-    if (err && !res.headersSent) res.status(404).json({ message: "File is missing on the server." });
-  });
+  await sendStoredFile(res, doc, { onMissing: () => res.status(404).json({ message: "The file could not be found." }) });
 });
 
 const isOpen = (application) => Application.OPEN_STATUSES.includes(application.status);

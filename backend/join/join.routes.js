@@ -11,7 +11,7 @@ const { createSession, requireJoin, JOIN_SESSION_HOURS } = require("../auth/sess
 const { sendCodeEmail, sendApplicationReceivedEmail, sendNewApplicationAdminEmail, trySend } = require("../mail/mailer");
 const { startCheckout, confirmFromBrowser, publicOrder, unusedPaidOrder } = require("../payments/service");
 const { MEMBERSHIP_TYPES, PAYMENT_PAGES, isMembershipType } = require("../config/membership");
-const { memberUpload, pickFiles, checkFileContents, toStoredFile, removeUploaded, removeStoredFiles } = require("../documents/upload");
+const { memberUpload, pickFiles, checkFileContents, saveUploads, toStoredFile, removeUploaded, removeStoredFiles } = require("../documents/upload");
 const { verifyApplication, confirmPagePayment } = require("../payments/zohoPage");
 const digilocker = require("../digilocker/service");
 const digilockerHealth = require("../digilocker/health");
@@ -260,6 +260,8 @@ router.post("/application", joinWriteLimiter, requireJoin, memberUpload, async (
     await removeUploaded(files);
     return res.status(409).json(alreadyApplied(data.membershipType));
   }
+
+  await saveUploads(files, { label: `Application ${data.name} (${data.email})` });
 
   // One open application per email and plan: a new submission replaces the unpaid one for the
   // same plan. Applications for other plans are left alone.

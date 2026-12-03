@@ -1,7 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const Setting = require("./Setting");
-const { filePath } = require("../documents/upload");
+const { readStoredFile, saveUploads } = require("../documents/upload");
 
 // The Secretary's signature printed on ID cards. The admin can upload a new one (Signature page).
 //
@@ -10,7 +10,8 @@ const { filePath } = require("../documents/upload");
 // applications still waiting for approval. Existing cards never change.
 //
 // "" means the original signature in idcard/assets/secretary-signature.png. Uploaded signatures
-// are kept in the uploads folder and never deleted, because older cards still use them.
+// are kept (Google Drive "Secretary Signatures" folder, or the uploads folder when Drive is off)
+// and never deleted, because older cards still use them.
 
 const KEY = "secretarySignature";
 const DEFAULT_FILE = path.join(__dirname, "..", "idcard", "assets", "secretary-signature.png");
@@ -32,17 +33,17 @@ function secretarySignatureInfo() {
   return { custom: !!current.filename, originalName: current.originalName, updatedAt: current.updatedAt, updatedBy: current.updatedBy };
 }
 
-// Path of the image for a stored value ("" or a missing file = the original signature).
-function secretarySignaturePath(filename) {
-  if (filename) {
-    const p = filePath(filename);
-    if (fs.existsSync(p)) return p;
-  }
-  return DEFAULT_FILE;
+const DEFAULT_IMAGE = fs.readFileSync(DEFAULT_FILE);
+
+// The image for a stored value ("" or a missing file = the original signature), as a Buffer.
+async function secretarySignatureImage(filename) {
+  return (filename && (await readStoredFile(filename))) || DEFAULT_IMAGE;
 }
 
-// file: an uploaded image (multer), already checked.
+// file: an uploaded image (multer), already checked. Saved to Google Drive (or the uploads folder).
 async function saveSecretarySignature(file, adminEmail = "") {
+  const stamp = new Date().toISOString().slice(0, 10);
+  await saveUploads({ signature: file }, { label: `Secretary signature ${stamp}`, folder: "Secretary Signatures" });
   const value = { filename: file.filename, originalName: file.originalname };
   const updatedAt = new Date();
   await Setting.findOneAndUpdate({ key: KEY }, { $set: { value, updatedAt, updatedBy: adminEmail } }, { upsert: true });
@@ -54,6 +55,7 @@ module.exports = {
   loadSecretarySignature,
   currentSecretarySignature,
   secretarySignatureInfo,
-  secretarySignaturePath,
+  secretarySignatureImage,
   saveSecretarySignature,
+  DEFAULT_IMAGE,
 };

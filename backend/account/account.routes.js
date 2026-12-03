@@ -15,7 +15,7 @@ const debarred = (res) => res.status(403).json({ message: DEBARRED_MESSAGE, code
 const { sendCodeEmail, trySend } = require("../mail/mailer");
 const { generateIdCard } = require("../idcard/idCard");
 const { generateReceipt } = require("../idcard/receipt");
-const { filePath } = require("../documents/upload");
+const { sendStoredFile } = require("../documents/upload");
 const { paymentsProblem } = require("../payments/provider");
 const { startCheckout, confirmFromBrowser, publicOrder } = require("../payments/service");
 
@@ -137,14 +137,10 @@ router.get("/receipts/:paymentId.pdf", async (req, res) => {
 });
 
 // GET /api/account/photo
-router.get("/photo", (req, res) => {
+router.get("/photo", async (req, res) => {
   const photo = req.member.documents && req.member.documents.photo;
   if (!photo || !photo.filename) return res.status(404).end();
-  res.setHeader("Content-Type", photo.mimeType);
-  res.setHeader("Cache-Control", "private, no-store");
-  res.sendFile(filePath(photo.filename), (err) => {
-    if (err && !res.headersSent) res.status(404).end();
-  });
+  await sendStoredFile(res, photo);
 });
 
 // POST /api/account/renew/checkout — start an online renewal payment.

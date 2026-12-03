@@ -22,6 +22,7 @@ const { EMAIL_LOG_ONLY } = require("./mail/mailer");
 const { startExpiryJob } = require("./expiry/expiry.job");
 const { loadFees } = require("./settings/fees");
 const { loadSecretarySignature } = require("./settings/secretarySignature");
+const { driveProblem } = require("./documents/drive");
 
 const app = express();
 if (process.env.TRUST_PROXY === "1") app.set("trust proxy", 1);
@@ -123,6 +124,7 @@ connectDB()
       console.log(`Online payments: ${paymentsProblem() || `on (${process.env.PAYMENT_PROVIDER})`}`);
       console.log(`DigiLocker: ${digilockerProblem() || `on (${process.env.DIGILOCKER_PROVIDER}, ${process.env.CASHFREE_VERIFY_ENV || "sandbox"})`}`);
       console.log(`Website address: ${FRONTEND_URL}`);
+      console.log(`File storage: ${driveProblem() ? `this server (Google Drive ${driveProblem()})` : "Google Drive"}`);
       if (EMAIL_LOG_ONLY) console.log("Emails: log mode — emails are printed here, not sent.");
     });
     startExpiryJob();

@@ -21,7 +21,7 @@ const { digilockerProblem } = require("../digilocker/provider");
 const panCheck = require("../pan/service");
 const { buildMemberFilter, pagination } = require("../members/query");
 const { serializePublicRow, effectiveStatus, typeLabel } = require("../members/serialize");
-const { filePath } = require("../documents/upload");
+const { sendStoredFile } = require("../documents/upload");
 const visitors = require("./visitors");
 
 const router = express.Router();
@@ -121,11 +121,7 @@ router.get("/verify/:token/photo", async (req, res) => {
   const m = await Member.findOne({ verifyToken: req.params.token }).select("documents.photo").lean();
   const photo = m && m.documents && m.documents.photo;
   if (!photo || !photo.filename) return res.status(404).end();
-  res.setHeader("Content-Type", photo.mimeType);
-  res.setHeader("Cache-Control", "private, max-age=300");
-  res.sendFile(filePath(photo.filename), (err) => {
-    if (err && !res.headersSent) res.status(404).end();
-  });
+  await sendStoredFile(res, photo, { cacheControl: "private, max-age=300" });
 });
 
 module.exports = router;

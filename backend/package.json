@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "nodemon server.js",
     "start": "node server.js",
-    "create-admin": "node auth/createAdmin.js"
+    "create-admin": "node auth/createAdmin.js",
+    "drive-migrate": "node documents/migrateToDrive.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

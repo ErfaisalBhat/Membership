@@ -26,6 +26,7 @@ const toObject = (doc) => (typeof doc.toObject === "function" ? doc.toObject({ v
 function serializeMember(member) {
   const o = toObject(member);
   delete o.remindersSent;
+  delete o.idCardFile;
   o.documents = documentInfo(o.documents);
   o.status = effectiveStatus(o);
   o.typeLabel = typeLabel(o.membershipType);

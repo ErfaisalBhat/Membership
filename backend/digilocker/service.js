@@ -1,10 +1,8 @@
 const crypto = require("crypto");
-const fs = require("fs");
 const DigilockerVerification = require("./DigilockerVerification");
 const { digilockerProvider, digilockerProblem } = require("./provider");
 const { DigilockerError, MESSAGES } = require("./errors");
 const { mapAadhaar, lockedPaths, cleanStored } = require("./aadhaar");
-const { filePath } = require("../documents/upload");
 const health = require("./health");
 const { FRONTEND_URL, ORG_CODE } = require("../config/membership");
 
@@ -54,17 +52,14 @@ function applyVerified(input, v) {
   if (a.mobile) input.whatsapp = a.mobile;
 }
 
-// The Aadhaar photo written to the uploads folder, shaped like an uploaded file so it is
-// saved as the application's photograph. null when DigiLocker gave no photo.
+// The Aadhaar photo, shaped like an uploaded file (in memory) so it is checked and saved as
+// the application's photograph. null when DigiLocker gave no photo.
 async function photoFile(v) {
   const a = v.aadhaar || {};
   if (!hasPhoto(a)) return null;
   const data = photoBytes(a);
   const ext = a.photo.mimeType === "image/png" ? ".png" : ".jpg";
-  const filename = crypto.randomBytes(16).toString("hex") + ext;
-  const fullPath = filePath(filename);
-  await fs.promises.writeFile(fullPath, data);
-  return { fieldname: "photo", filename, originalname: `aadhaar-photo${ext}`, mimetype: a.photo.mimeType, size: data.length, path: fullPath };
+  return { fieldname: "photo", buffer: data, originalname: `aadhaar-photo${ext}`, mimetype: a.photo.mimeType, size: data.length };
 }
 
 async function start(email, membershipType) {

@@ -4,9 +4,10 @@ const PDFDocument = require("pdfkit");
 const QRCode = require("qrcode");
 const { MEMBERSHIP_TYPES, ORG_NAME, FRONTEND_URL } = require("../config/membership");
 const { dottedDate, addMonths, addDays } = require("../shared/dates");
-const { filePath } = require("../documents/upload");
-const { secretarySignaturePath } = require("../settings/secretarySignature");
+const { readStoredFile } = require("../documents/upload");
+const { DEFAULT_IMAGE: DEFAULT_SECRETARY_SIGNATURE } = require("../settings/secretarySignature");
 const { removeSignatureBackground } = require("../documents/signatureImage");
+const { keepIdCardCopy } = require("./cardStore");
 
 // Standard ID card size (CR80): 85.6 x 54 mm. Page 1 = front, page 2 = back.
 //
@@ -56,12 +57,11 @@ function verifyUrl(member) {
   return `${FRONTEND_URL}/verify/${member.verifyToken}`;
 }
 
-// fill: true (the photo) fills the whole area, cropping what sticks out. Otherwise (the
-// signature) the image is shrunk to fit inside the area.
-function drawImage(doc, stored, x, y, w, h, { fill = false, valign = "center" } = {}) {
-  if (!stored || !stored.filename) return false;
+// buf: the image bytes (or null). fill: true (the photo) fills the whole area, cropping what
+// sticks out. Otherwise (the signature) the image is shrunk to fit inside the area.
+function drawImage(doc, buf, x, y, w, h, { fill = false, valign = "center" } = {}) {
+  if (!buf) return false;
   try {
-    const buf = fs.readFileSync(filePath(stored.filename));
     if (fill) {
       doc.save();
       doc.rect(x, y, w, h).clip();
@@ -123,8 +123,9 @@ function signatureBlock(doc, x, lineY, labels) {
   });
 }
 
-// signatures: { member, secretary } image Buffers, backgrounds already removed (loadSignatures).
-function drawFront(doc, member, signatures) {
+// images: { photo, member, secretary } image Buffers; signature backgrounds already removed (loadImages).
+function drawFront(doc, member, images) {
+  const signatures = images;
   const institutional = member.membershipType === "INSTITUTIONAL";
   const type = MEMBERSHIP_TYPES[member.membershipType];
 
@@ -148,7 +149,7 @@ function drawFront(doc, member, signatures) {
   const py = 72 * S;
   const pw = 50 * S;
   const ph = 62 * S;
-  if (!drawImage(doc, member.documents && member.documents.photo, px, py, pw, ph, { fill: true })) {
+  if (!drawImage(doc, images.photo, px, py, pw, ph, { fill: true })) {
     doc.rect(px, py, pw, ph).fill(PHOTO_BG);
     // Head-and-shoulders outline (the design's 48 x 50 icon drawn 40 x 42, at the bottom)
     const k = (40 / 48) * S;
@@ -297,30 +298,33 @@ async function drawBack(doc, member) {
   });
 }
 
-// Signature images with the background removed, kept in memory by file path. A stored file
-// never changes (each upload gets a new random name), so a cleaned copy stays valid.
+// Signature images with the background removed, kept in memory by stored name. A stored file
+// never changes (each upload gets a new name), so a cleaned copy stays valid.
 const cleanedSignatures = new Map();
 const CLEANED_MAX = 300;
 
-async function cleanSignatureFile(p) {
-  if (cleanedSignatures.has(p)) return cleanedSignatures.get(p);
-  let buf;
-  try {
-    buf = (await removeSignatureBackground(p)) || fs.readFileSync(p); // as uploaded when it cannot be cleaned
-  } catch (err) {
-    console.error("[ID CARD] Could not read signature:", err.message);
-    return null;
-  }
+async function cleanSignature(key, original) {
+  if (cleanedSignatures.has(key)) return cleanedSignatures.get(key);
+  if (!original) return null; // missing (or Google Drive could not be reached): not remembered
+  const buf = (await removeSignatureBackground(original)) || original; // as uploaded when it cannot be cleaned
   if (cleanedSignatures.size >= CLEANED_MAX) cleanedSignatures.delete(cleanedSignatures.keys().next().value);
-  cleanedSignatures.set(p, buf);
+  cleanedSignatures.set(key, buf);
   return buf;
 }
 
-async function loadSignatures(member) {
-  const own = member.documents && member.documents.signature;
+const storedSignature = async (filename) => (filename ? cleanSignature(filename, await readStoredFile(filename)) : null);
+
+async function loadImages(member) {
+  const docs = member.documents || {};
+  const [photo, own, secretary] = await Promise.all([
+    docs.photo && docs.photo.filename ? readStoredFile(docs.photo.filename) : null,
+    storedSignature(docs.signature && docs.signature.filename),
+    storedSignature(member.secretarySignature),
+  ]);
   return {
-    member: own && own.filename ? await cleanSignatureFile(filePath(own.filename)) : null,
-    secretary: (await cleanSignatureFile(secretarySignaturePath(member.secretarySignature))) || secretarySignaturePath(""),
+    photo,
+    member: own,
+    secretary: secretary || (await cleanSignature("(default)", DEFAULT_SECRETARY_SIGNATURE)),
   };
 }
 
@@ -338,12 +342,14 @@ async function generateIdCard(member) {
     doc.on("error", reject);
   });
 
-  drawFront(doc, member, await loadSignatures(member));
+  drawFront(doc, member, await loadImages(member));
   doc.addPage({ size: [W, H], margin: 0 });
   await drawBack(doc, member);
 
   doc.end();
-  return done;
+  const pdf = await done;
+  keepIdCardCopy(member, pdf); // a copy in Google Drive "ID Cards", in the background
+  return pdf;
 }
 
 module.exports = { generateIdCard, verifyUrl };
