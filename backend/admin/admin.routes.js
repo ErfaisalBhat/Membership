@@ -12,7 +12,13 @@ const { validatePayment } = require("../members/validateMember");
 const { serializeApplication } = require("../members/serialize");
 const { pagination } = require("../members/query");
 const { todayIST, displayDate } = require("../shared/dates");
-const { isDocumentField, filePath, removeStoredFiles } = require("../documents/upload");
+const { isDocumentField, filePath, removeStoredFiles, memberUpload, pickFiles, checkFileContents, removeUploaded } = require("../documents/upload");
+const {
+  secretarySignatureInfo,
+  secretarySignaturePath,
+  currentSecretarySignature,
+  saveSecretarySignature,
+} = require("../settings/secretarySignature");
 const { sendCardEmail, sendApplicationApprovedEmail, sendApplicationRejectedEmail, trySend } = require("../mail/mailer");
 const { providerByName, paymentsProblem, activeProvider } = require("../payments/provider");
 const { createMemberFromApplication, registerPaidApplication, confirmFromBrowser, serializeOrder } = require("../payments/service");
@@ -79,6 +85,35 @@ router.put("/fees", async (req, res) => {
   const result = await saveFees(req.body && req.body.fees, req.admin && req.admin.email);
   if (result.errors) return res.status(400).json({ message: "Please correct the highlighted fees.", errors: result.errors });
   res.json(result);
+});
+
+// ---------- Secretary's signature on ID cards ----------
+
+// GET /api/admin/secretary-signature -> { custom, originalName, updatedAt, updatedBy }
+router.get("/secretary-signature", (req, res) => {
+  res.json(secretarySignatureInfo());
+});
+
+// GET /api/admin/secretary-signature/image — the signature new members get now.
+router.get("/secretary-signature/image", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.sendFile(secretarySignaturePath(currentSecretarySignature()));
+});
+
+// PUT /api/admin/secretary-signature (multipart, field "signature": a JPG or PNG)
+// Only members registered from now on (including applications not yet approved) get it.
+router.put("/secretary-signature", memberUpload, async (req, res) => {
+  const files = pickFiles(req.files);
+  const file = files.signature;
+  // Only the signature field is used here; anything else sent along is removed.
+  await removeUploaded(Object.fromEntries(Object.entries(files).filter(([k]) => k !== "signature")));
+  if (!file) return res.status(400).json({ message: "Choose the signature image (JPG or PNG)." });
+  const problems = await checkFileContents({ signature: file });
+  if (Object.keys(problems).length) {
+    await removeUploaded({ signature: file });
+    return res.status(400).json({ message: "The signature must be a valid JPG or PNG image." });
+  }
+  res.json(await saveSecretarySignature(file, req.admin && req.admin.email));
 });
 
 // ---------- Applications ----------

@@ -6,31 +6,31 @@ import { formatDate, formatMoney } from "../shared/format";
 import StatusBadge from "../ui/StatusBadge";
 import { Alert, PageHeader, Spinner } from "../ui/form";
 
-// One cell of the key-figures strip.
-function Figure({ label, value, note, to }) {
+// One small key-figure card: label and number. The note shows when hovering.
+function Stat({ label, value, note, to }) {
   const body = (
     <>
-      <span className="truncate text-[10px] font-semibold uppercase leading-4 tracking-wider text-zinc-500">{label}</span>
-      <span className="text-lg font-bold leading-6 tabular-nums text-zinc-900">{value ?? "–"}</span>
-      <span className="truncate text-[11px] leading-4 text-zinc-500 group-hover:text-zinc-700">{note}</span>
+      <span className="truncate text-[10px] font-medium uppercase tracking-wide text-slate-500">{label}</span>
+      <span className="text-base font-semibold leading-6 tabular-nums text-slate-900">{value ?? "–"}</span>
     </>
   );
-  if (!to) return <div className="flex flex-col bg-white px-3 py-2">{body}</div>;
+  const cls = "flex w-36 flex-col rounded-md border border-slate-200 bg-white px-3 py-1.5";
+  if (!to) return <div className={cls} title={note}>{body}</div>;
   return (
-    <Link to={to} className="group flex flex-col bg-white px-3 py-2 hover:bg-zinc-50">
+    <Link to={to} className={`${cls} hover:bg-slate-50`} title={note}>
       {body}
     </Link>
   );
 }
 
-// A bordered panel with a title bar.
-function Panel({ title, to, linkLabel = "View all", children }) {
+// A card with a title bar and an optional "View all" link.
+function Panel({ title, to, linkLabel = "View all", children, className = "" }) {
   return (
-    <section className="min-w-0 border border-zinc-200 bg-white">
-      <div className="flex items-center justify-between gap-3 border-b border-zinc-200 bg-zinc-50 px-5 py-2.5">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-700">{title}</h2>
+    <section className={`min-w-0 overflow-hidden rounded-md border border-slate-200 bg-white ${className}`}>
+      <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-2">
+        <h2 className="truncate text-sm font-semibold text-slate-900">{title}</h2>
         {to && (
-          <Link to={to} className="text-xs font-semibold text-zinc-600 hover:text-zinc-900 hover:underline">
+          <Link to={to} className="shrink-0 text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline">
             {linkLabel} →
           </Link>
         )}
@@ -40,8 +40,15 @@ function Panel({ title, to, linkLabel = "View all", children }) {
   );
 }
 
-const th = "px-5 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-zinc-500";
-const td = "px-5 py-2.5 align-middle";
+function Empty({ children }) {
+  return <p className="px-4 py-4 text-center text-sm text-slate-500">{children}</p>;
+}
+
+// Tables use a fixed layout and cut long text with "…", so they never scroll sideways.
+const th = "px-4 py-1.5 text-left text-[11px] font-medium uppercase tracking-wide text-slate-500";
+const td = "truncate px-4 py-2 align-middle";
+
+const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
 export default function DashboardPage() {
   const { config } = useConfig();
@@ -55,8 +62,8 @@ export default function DashboardPage() {
     Promise.all([
       api("/members/stats"),
       api("/admin/overview"),
-      api("/admin/payments?limit=6"),
-      api("/admin/applications?status=PENDING&limit=6"),
+      api("/admin/payments?limit=5"),
+      api("/admin/applications?status=PENDING&limit=5"),
     ])
       .then(([s, o, p, a]) => {
         setStats(s);
@@ -71,95 +78,90 @@ export default function DashboardPage() {
   if (!stats || !overview || !config) return <Spinner />;
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="Dashboard" />
+    <div className="space-y-4">
+      <PageHeader title="Dashboard" subtitle={`Membership overview · ${today}`} />
+
       {overview.paymentsNeedingAttention > 0 && (
         <Alert kind="warning" title={`${overview.paymentsNeedingAttention} payment(s) need attention`}>
           Money was received but something went wrong (for example, paid twice).
         </Alert>
       )}
 
-      {/* Key figures: one strip, cells separated by thin rules */}
-      <section className="grid grid-cols-2 gap-px border border-zinc-200 bg-zinc-200 md:grid-cols-3 xl:grid-cols-6" aria-label="Key figures">
-        <Figure label="Total members" value={stats.total} note="All records" to="/admin/members" />
-        <Figure label="Active" value={stats.active} note="Current membership" to="/admin/members?status=ACTIVE" />
-        <Figure label="Expired" value={stats.expired} note="Need renewal" to="/admin/members?status=EXPIRED" />
-        <Figure label="Expiring soon" value={stats.expiringSoon} note="Within 30 days" to="/admin/members?expiring=30" />
-        <Figure label="Applications" value={overview.pendingApplications} note="Awaiting review" to="/admin/applications" />
-        <Figure
+      {/* Key figures */}
+      <section className="flex flex-wrap gap-2" aria-label="Key figures">
+        <Stat label="Total members" value={stats.total} note="All registered members" to="/admin/members" />
+        <Stat label="Active" value={stats.active} note="Membership in force" to="/admin/members?status=ACTIVE" />
+        <Stat label="Expiring soon" value={stats.expiringSoon} note="Within the next 30 days" to="/admin/members?expiring=30" />
+        <Stat label="Expired" value={stats.expired} note="Due for renewal" to="/admin/members?status=EXPIRED" />
+        <Stat
           label="Online this month"
           value={formatMoney(overview.onlineThisMonth.total)}
-          note={`${overview.onlineThisMonth.count} payment(s)`}
+          note={`${overview.onlineThisMonth.count} payment${overview.onlineThisMonth.count === 1 ? "" : "s"}`}
         />
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Panel title="Latest applications" to="/admin/applications">
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Panel title="Pending applications" to="/admin/applications">
           {applications.length === 0 ? (
-            <p className="px-5 py-10 text-center text-sm text-zinc-500">No applications are waiting for review.</p>
+            <Empty>No applications awaiting review.</Empty>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-sm">
-                <thead className="border-b border-zinc-200">
-                  <tr>
-                    <th className={th}>Applicant</th>
-                    <th className={th}>Type</th>
-                    <th className={`${th} text-right`}>Applied</th>
+            <table className="w-full table-fixed text-sm">
+              <thead className="bg-slate-50">
+                <tr>
+                  <th className={`${th} w-[45%]`}>Applicant</th>
+                  <th className={th}>Type</th>
+                  <th className={`${th} w-28 text-right`}>Applied on</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {applications.map((a) => (
+                  <tr key={a._id} className="hover:bg-slate-50">
+                    <td className={td}>
+                      <Link to={`/admin/applications/${a._id}`} className="font-medium text-slate-900 hover:underline" title={a.name}>
+                        {a.name}
+                      </Link>
+                    </td>
+                    <td className={`${td} text-slate-600`}>{a.typeLabel}</td>
+                    <td className={`${td} text-right tabular-nums text-slate-600`}>{formatDate(a.createdAt)}</td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-100">
-                  {applications.map((a) => (
-                    <tr key={a._id} className="hover:bg-zinc-50">
-                      <td className={td}>
-                        <Link to={`/admin/applications/${a._id}`} className="font-semibold text-zinc-900 hover:underline">
-                          {a.name}
-                        </Link>
-                      </td>
-                      <td className={`${td} text-zinc-600`}>{a.typeLabel}</td>
-                      <td className={`${td} whitespace-nowrap text-right tabular-nums text-zinc-600`}>{formatDate(a.createdAt)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           )}
         </Panel>
 
-        <Panel title="Latest online payments">
+        <Panel title="Recent online payments">
           {payments.length === 0 ? (
-            <p className="px-5 py-10 text-center text-sm text-zinc-500">No online payments yet.</p>
+            <Empty>No online payments yet.</Empty>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-sm">
-                <thead className="border-b border-zinc-200">
-                  <tr>
-                    <th className={th}>Payer</th>
-                    <th className={`${th} text-right`}>Amount</th>
-                    <th className={th}>Status</th>
+            <table className="w-full table-fixed text-sm">
+              <thead className="bg-slate-50">
+                <tr>
+                  <th className={`${th} w-[45%]`}>Payer</th>
+                  <th className={`${th} text-right`}>Amount</th>
+                  <th className={`${th} w-28`}>Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {payments.map((p) => (
+                  <tr key={p._id} className="hover:bg-slate-50">
+                    <td className={td}>
+                      <div className="truncate font-medium text-slate-900" title={p.name}>{p.name}</div>
+                      <div className="truncate text-xs text-slate-500">
+                        {p.purpose === "NEW" ? "New membership" : "Renewal"} · {formatDate(p.createdAt)}
+                      </div>
+                    </td>
+                    <td className={`${td} text-right font-medium tabular-nums text-slate-900`}>{formatMoney(p.amount)}</td>
+                    <td className={td}>
+                      <StatusBadge status={p.status} />
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-100">
-                  {payments.map((p) => (
-                    <tr key={p._id}>
-                      <td className={td}>
-                        <div className="font-semibold text-zinc-900">{p.name}</div>
-                        <div className="text-xs text-zinc-500">
-                          {p.purpose === "NEW" ? "New membership" : "Renewal"} · {formatDate(p.createdAt)}
-                        </div>
-                      </td>
-                      <td className={`${td} whitespace-nowrap text-right tabular-nums`}>{formatMoney(p.amount)}</td>
-                      <td className={td}>
-                        <StatusBadge status={p.status} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           )}
         </Panel>
       </div>
-
     </div>
   );
 }

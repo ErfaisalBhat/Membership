@@ -5,6 +5,8 @@ const QRCode = require("qrcode");
 const { MEMBERSHIP_TYPES, ORG_NAME, FRONTEND_URL } = require("../config/membership");
 const { dottedDate, addMonths, addDays } = require("../shared/dates");
 const { filePath } = require("../documents/upload");
+const { secretarySignaturePath } = require("../settings/secretarySignature");
+const { removeSignatureBackground } = require("../documents/signatureImage");
 
 // Standard ID card size (CR80): 85.6 x 54 mm. Page 1 = front, page 2 = back.
 //
@@ -29,8 +31,14 @@ const MUTED = "#555555";
 const RULE = "#777777";
 const PHOTO_BORDER = "#BFBFBF";
 const PHOTO_BG = "#F4F4F4";
-const REGULAR = "Helvetica";
-const BOLD = "Helvetica-Bold";
+// Tahoma, from ./assets/fonts (copied from Windows; Linux servers don't have it).
+// If a font file is missing the card falls back to PDFKit's built-in Helvetica.
+const fontFile = (name, fallback) => {
+  const p = path.join(__dirname, "assets", "fonts", name);
+  return fs.existsSync(p) ? p : fallback;
+};
+const REGULAR = fontFile("tahoma.ttf", "Helvetica");
+const BOLD = fontFile("tahomabd.ttf", "Helvetica-Bold");
 // Text placed by its baseline near the bottom edge would otherwise make PDFKit start a new
 // page; a text box with a height never does.
 const NO_PAGE_BREAK = H;
@@ -40,7 +48,7 @@ const asset = (name) => fs.readFileSync(path.join(ASSETS, name));
 // The Society's banner with all its logos, as on finance.asssr.org (header-CUPZrRMA.webp, as PNG).
 const HEADER = asset("header-banner.png");
 const LOGO = asset("logo.png");
-const SECRETARY_SIGNATURE = asset("secretary-signature.png");
+// The Secretary's signature is the one stored on the member (see settings/secretarySignature.js).
 
 const RETURN_ADDRESS = "Secretary, ASSSR, Flat No. 1 U/G House No. 677/16 Ashok Vatika Deoli New Delhi - 110080.";
 
@@ -115,7 +123,8 @@ function signatureBlock(doc, x, lineY, labels) {
   });
 }
 
-function drawFront(doc, member) {
+// signatures: { member, secretary } image Buffers, backgrounds already removed (loadSignatures).
+function drawFront(doc, member, signatures) {
   const institutional = member.membershipType === "INSTITUTIONAL";
   const type = MEMBERSHIP_TYPES[member.membershipType];
 
@@ -191,11 +200,13 @@ function drawFront(doc, member) {
   // Signatures on one level: the member's bottom left, the Secretary's bottom right. Both rules
   // and the first label of each ("Member's Signature" / "Secretary") line up.
   const sigLine = H - 12 * S - 17 * S;
-  drawImage(doc, member.documents && member.documents.signature, L + 4 * S, sigLine - 19 * S, 76 * S, 18 * S, { valign: "bottom" });
+  if (signatures.member) {
+    doc.image(signatures.member, L + 4 * S, sigLine - 19 * S, { fit: [76 * S, 18 * S], align: "center", valign: "bottom" });
+  }
   signatureBlock(doc, L, sigLine, [[institutional ? "Authorized Signature" : "Member's Signature", BOLD, 6.5 * S, TEXT]]);
 
   const rx = R - 84 * S;
-  doc.image(SECRETARY_SIGNATURE, rx + 10 * S, sigLine - 19 * S, { fit: [64 * S, 18 * S], align: "center", valign: "bottom" });
+  doc.image(signatures.secretary, rx + 10 * S, sigLine - 19 * S, { fit: [64 * S, 18 * S], align: "center", valign: "bottom" });
   signatureBlock(doc, rx, sigLine, [
     ["Secretary", BOLD, 6.5 * S, TEXT],
     ["Issuing Authority", REGULAR, 6 * S, LABEL],
@@ -286,6 +297,33 @@ async function drawBack(doc, member) {
   });
 }
 
+// Signature images with the background removed, kept in memory by file path. A stored file
+// never changes (each upload gets a new random name), so a cleaned copy stays valid.
+const cleanedSignatures = new Map();
+const CLEANED_MAX = 300;
+
+async function cleanSignatureFile(p) {
+  if (cleanedSignatures.has(p)) return cleanedSignatures.get(p);
+  let buf;
+  try {
+    buf = (await removeSignatureBackground(p)) || fs.readFileSync(p); // as uploaded when it cannot be cleaned
+  } catch (err) {
+    console.error("[ID CARD] Could not read signature:", err.message);
+    return null;
+  }
+  if (cleanedSignatures.size >= CLEANED_MAX) cleanedSignatures.delete(cleanedSignatures.keys().next().value);
+  cleanedSignatures.set(p, buf);
+  return buf;
+}
+
+async function loadSignatures(member) {
+  const own = member.documents && member.documents.signature;
+  return {
+    member: own && own.filename ? await cleanSignatureFile(filePath(own.filename)) : null,
+    secretary: (await cleanSignatureFile(secretarySignaturePath(member.secretarySignature))) || secretarySignaturePath(""),
+  };
+}
+
 async function generateIdCard(member) {
   const doc = new PDFDocument({
     size: [W, H],
@@ -300,7 +338,7 @@ async function generateIdCard(member) {
     doc.on("error", reject);
   });
 
-  drawFront(doc, member);
+  drawFront(doc, member, await loadSignatures(member));
   doc.addPage({ size: [W, H], margin: 0 });
   await drawBack(doc, member);
 

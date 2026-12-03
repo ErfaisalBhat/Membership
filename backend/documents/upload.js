@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const multer = require("multer");
+const { removeSignatureBackground, hasSharp } = require("./signatureImage");
 
 const UPLOAD_DIR = path.resolve(__dirname, "..", process.env.UPLOAD_DIR || "uploads");
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -64,6 +65,7 @@ const MAGIC = {
   "application/pdf": [0x25, 0x50, 0x44, 0x46],
 };
 
+// Also turns a valid JPG signature into a PNG (see signatureToPng).
 async function checkFileContents(files) {
   const errors = {};
   for (const [key, file] of Object.entries(files)) {
@@ -79,7 +81,35 @@ async function checkFileContents(files) {
       await fh.close();
     }
   }
+  if (files.signature && !errors["documents.signature"]) await cleanSignature(files.signature);
   return errors;
+}
+
+// Signatures (member's or Secretary's, JPG or PNG) are saved as a PNG with the background
+// removed; the uploaded file is deleted. The file object is updated in place, so everything after
+// this uses the PNG. Without the "sharp" package (or if it fails) the upload is kept as it is.
+async function cleanSignature(file) {
+  const png = await removeSignatureBackground(file.path);
+  if (!png) {
+    if (!hasSharp()) console.warn('[UPLOAD] Signature kept as uploaded: the "sharp" package is not installed (run npm install).');
+    return;
+  }
+  const filename = crypto.randomBytes(16).toString("hex") + ".png";
+  const target = filePath(filename);
+  try {
+    await fs.promises.writeFile(target, png);
+  } catch (err) {
+    console.error("[UPLOAD] Could not save the cleaned signature, keeping the upload:", err.message);
+    return;
+  }
+  await fs.promises.unlink(file.path).catch(() => {});
+  Object.assign(file, {
+    filename,
+    path: target,
+    mimetype: "image/png",
+    size: png.length,
+    originalname: String(file.originalname || "signature").replace(/\.(jpe?g|png)$/i, "") + ".png",
+  });
 }
 
 function toStoredFile(file) {

@@ -7,6 +7,7 @@ const { nextMembershipId, nextReceiptNo, nextOrderNo } = require("../members/mem
 const { computeExpiry, todayIST } = require("../shared/dates");
 const { renewalPeriod } = require("../members/renewal");
 const { activeProvider, paymentsProblem, providerByName } = require("./provider");
+const { currentSecretarySignature } = require("../settings/secretarySignature");
 const {
   sendCardEmail,
   sendPaymentIncompleteEmail,
@@ -45,6 +46,7 @@ async function createMemberFromApplication(application, payment) {
     status: "ACTIVE",
     source: "ONLINE",
     showInPublicList: true, // every new member is listed (also applications sent before this rule)
+    secretarySignature: currentSecretarySignature(), // the signature current when approved/registered
     joinDate,
     planStartDate: joinDate,
     expiryDate,

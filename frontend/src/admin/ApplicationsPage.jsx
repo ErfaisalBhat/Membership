@@ -4,7 +4,7 @@ import { api } from "../api/client";
 import { formatDate, formatMoney } from "../shared/format";
 import StatusBadge from "../ui/StatusBadge";
 import Pagination from "../ui/Pagination";
-import { Alert, EmptyState, PageHeader, Spinner, inputClass } from "../ui/form";
+import { Alert, EmptyState, PageHeader, Spinner, buttonClass, inputClass } from "../ui/form";
 
 const TABS = [
   ["PENDING", "Paid, awaiting review"],
@@ -58,7 +58,15 @@ export default function ApplicationsPage() {
 
   return (
     <div>
-      <PageHeader title="Applications" subtitle="People who applied on the website. Applicants pay first; review each paid application, and when you approve it they become members and get their ID card by email." />
+      <PageHeader
+        title="Applications"
+        subtitle="People who applied on the website. Applicants pay first; review each paid application, and when you approve it they become members and get their ID card by email."
+        actions={
+          <Link to="/admin/applications/signature" className={buttonClass.secondary}>
+            Signature
+          </Link>
+        }
+      />
       <div className="space-y-4">
         <div className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-200">
           {TABS.map(([key, label]) => (

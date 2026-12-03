@@ -24,6 +24,26 @@ function format(errors, key, value, re, message) {
 }
 
 const s = (v) => (v == null ? "" : String(v)).trim();
+
+// Names are saved with a capital at the start of each word, whatever was typed:
+// "faisal mushtaq bhat" / "FAISAL MUSHTAQ BHAT" -> "Faisal Mushtaq Bhat",
+// "a.k. sharma" -> "A.K. Sharma", "d'souza" -> "D'Souza", "ram-kumar" -> "Ram-Kumar".
+// Extra spaces are dropped. Letters of other scripts (Hindi …) are left as they are.
+function personNameCase(v) {
+  return s(v)
+    .replace(/\s+/g, " ")
+    .toLowerCase()
+    .replace(/(^|[\s.'’-])(\p{Ll})/gu, (m, sep, ch) => sep + ch.toUpperCase());
+}
+
+// Institution names: only the first letter of each word is made capital; the rest is kept as
+// typed, so short forms stay ("indian institute of technology (IIT)" -> "Indian Institute Of
+// Technology (IIT)").
+function orgNameCase(v) {
+  return s(v)
+    .replace(/\s+/g, " ")
+    .replace(/(^|[\s(/-])(\p{Ll})/gu, (m, sep, ch) => sep + ch.toUpperCase());
+}
 const yes = (v) => v === true || v === "true" || v === "Yes";
 
 // Accepts 98765 43210, +91 9876543210, 09876543210 ... and returns the 10-digit number.
@@ -139,7 +159,7 @@ function validateMember(input, { files = {}, existing = null, mode = "admin", aa
   const isInstitution = type === "INSTITUTIONAL";
 
   // Basic credentials
-  data.name = s(input.name);
+  data.name = isInstitution ? orgNameCase(input.name) : personNameCase(input.name);
   required(errors, "name", data.name, isInstitution ? "Institution name is required." : "Name is required.", 120);
   // Names taken from Aadhaar (DigiLocker) are kept exactly as Aadhaar has them.
   if (isInstitution) format(errors, "name", data.name, ORG_TEXT_RE, ORG_TEXT_MSG);
@@ -151,7 +171,7 @@ function validateMember(input, { files = {}, existing = null, mode = "admin", aa
   validateWhatsapp(input, errors, data);
 
   if (isInstitution) {
-    data.contactPerson = s(input.contactPerson);
+    data.contactPerson = personNameCase(input.contactPerson);
     required(errors, "contactPerson", data.contactPerson, "Name of the authorized contact person is required.");
     format(errors, "contactPerson", data.contactPerson, PERSON_NAME_RE, PERSON_NAME_MSG);
     Object.assign(data, { motherName: "", fatherName: "", gender: "", dob: null });
@@ -168,10 +188,10 @@ function validateMember(input, { files = {}, existing = null, mode = "admin", aa
   } else {
     data.contactPerson = "";
     data.pan = { ...EMPTY_PAN };
-    data.motherName = s(input.motherName);
+    data.motherName = personNameCase(input.motherName);
     required(errors, "motherName", data.motherName, "Mother's name is required.");
     format(errors, "motherName", data.motherName, PERSON_NAME_RE, PERSON_NAME_MSG);
-    data.fatherName = s(input.fatherName);
+    data.fatherName = personNameCase(input.fatherName);
     required(errors, "fatherName", data.fatherName, "Father's name is required.");
     if (!aadhaarVerified) format(errors, "fatherName", data.fatherName, PERSON_NAME_RE, PERSON_NAME_MSG);
     data.gender = s(input.gender);

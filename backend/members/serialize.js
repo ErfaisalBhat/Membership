@@ -37,6 +37,7 @@ function serializeOwnMember(member) {
   const o = serializeMember(member);
   delete o.remarks;
   delete o.verifyToken;
+  delete o.secretarySignature;
   delete o.source;
   o.planHistory = (o.planHistory || []).map(({ verifyToken, ...p }) => p);
   o.payments = (o.payments || []).map((p) => ({

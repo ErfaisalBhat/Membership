@@ -31,7 +31,10 @@ function savePreview({ to, subject, html, attachments }) {
     fs.mkdirSync(PREVIEW_DIR, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const base = `${stamp}-${subject.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}`;
-    fs.writeFileSync(path.join(PREVIEW_DIR, `${base}.html`), `<!-- To: ${esc(to)} | ${esc(subject)} -->\n${html}`);
+    // A browser cannot show cid: images, so the preview carries the logo inline.
+    const logo = HAS_HEADER_LOGO ? `data:image/png;base64,${fs.readFileSync(HEADER_LOGO_FILE).toString("base64")}` : "";
+    const page = logo ? html.split(`cid:${HEADER_LOGO_CID}`).join(logo) : html;
+    fs.writeFileSync(path.join(PREVIEW_DIR, `${base}.html`), `<!-- To: ${esc(to)} | ${esc(subject)} -->\n${page}`);
     for (const a of attachments) fs.writeFileSync(path.join(PREVIEW_DIR, `${base}-${a.filename}`), a.content);
   } catch (err) {
     console.error("[EMAIL] Could not save preview:", err.message);
@@ -50,6 +53,13 @@ const transporter = LOG_ONLY
 const FROM_NAME = process.env.MAIL_FROM_NAME || `${ORG_CODE} Membership`;
 const HEADER_IMAGE = process.env.EMAIL_HEADER_IMAGE_URL || ""; // optional banner image (https URL)
 const LOGO_IMAGE = process.env.EMAIL_LOGO_URL || ""; // optional logo above the signature (https URL)
+
+// The Society's logo, sent inside each email (cid:) so it shows without a hosted image.
+const HEADER_LOGO_FILE = path.join(__dirname, "..", "idcard", "assets", "logo.png");
+const HEADER_LOGO_CID = "org-logo";
+const HAS_HEADER_LOGO = fs.existsSync(HEADER_LOGO_FILE);
+const headerLogoAttachment = () =>
+  HAS_HEADER_LOGO ? [{ filename: "logo.png", path: HEADER_LOGO_FILE, cid: HEADER_LOGO_CID, contentDisposition: "inline" }] : [];
 
 const NAVY = "#1f3a68";
 const TEXT = "#1f2933";
@@ -118,10 +128,13 @@ function linksRow() {
 function renderHtml({ title, greeting, blocks }) {
   const header = HEADER_IMAGE
     ? `<img src="${esc(HEADER_IMAGE)}" alt="${esc(ORG_NAME)}" width="640" style="display:block;width:100%;max-width:640px;height:auto;border:0;">`
-    : `<div style="background:${NAVY};padding:22px 24px;text-align:center;color:#ffffff;">
-         <div style="font-size:12px;letter-spacing:3px;opacity:.8;">${esc(ORG_CODE)}</div>
-         <div style="font-size:19px;font-weight:bold;margin-top:4px;">${esc(ORG_NAME)}</div>
-       </div>`;
+    : HAS_HEADER_LOGO
+      ? // Just the logo, on white.
+        `<div style="padding:20px 24px 16px;text-align:center;"><img src="cid:${HEADER_LOGO_CID}" alt="${esc(ORG_NAME)}" width="74" height="80" style="display:inline-block;width:74px;height:80px;border:0;"></div>`
+      : `<div style="background:${NAVY};padding:22px 24px;text-align:center;color:#ffffff;">
+           <div style="font-size:12px;letter-spacing:3px;opacity:.8;">${esc(ORG_CODE)}</div>
+           <div style="font-size:19px;font-weight:bold;margin-top:4px;">${esc(ORG_NAME)}</div>
+         </div>`;
   const links = linksRow()
     .map((l) => `<a href="${esc(l.url)}" style="color:${NAVY};text-decoration:none;">${esc(l.label)}</a>`)
     .join(" &nbsp;|&nbsp; ");
@@ -191,15 +204,25 @@ async function send({ to, subject, title, greeting, blocks, attachments = [], de
     subject,
     html: renderHtml({ title, greeting, blocks }),
     text: renderText({ title, greeting, blocks }),
-    attachments,
+    attachments: [...(HEADER_IMAGE ? [] : headerLogoAttachment()), ...attachments],
   });
   return { simulated: false, messageId: info.messageId };
 }
 
 // ---------- Helpers ----------
+// "Dear (Professor/Dr./Mr./Ms.) A. Kumar," — the same title text for everyone, then the name.
+// For an institution, its contact person.
+const SALUTATION = "(Professor/Dr./Mr./Ms.)";
 function greetingFor(person) {
-  return person.membershipType === "INSTITUTIONAL" && person.contactPerson ? person.contactPerson : person.name;
+  const name = person.membershipType === "INSTITUTIONAL" && person.contactPerson ? person.contactPerson : person.name;
+  return `${SALUTATION} ${name}`;
 }
+
+// "If you have any questions, please write to us at …" (left out when no contact email is set).
+const questionsLine = () => (CONTACT.email ? [p(`If you have any questions, please write to us at ${CONTACT.email}.`)] : []);
+
+// membership@asssr.org -> membership[at]asssr[dot]org
+const spelledEmail = (email) => email.replace(/@/g, "[at]").replace(/\./g, "[dot]");
 
 function detailsRows(member) {
   const type = MEMBERSHIP_TYPES[member.membershipType];
@@ -219,22 +242,29 @@ const accountUrl = () => `${FRONTEND_URL}/account`;
 // kind: "welcome" (new member), "renewal", "planChange" (upgrade / downgrade) or "resend".
 // payment: the payment entry whose receipt should be attached (welcome / renewal / planChange).
 async function sendCardEmail(member, kind = "welcome", { payment = null } = {}) {
+  const society = `${ORG_NAME} (${ORG_CODE})`;
+  const type = MEMBERSHIP_TYPES[member.membershipType];
+  const plan = type ? type.shortLabel : member.membershipType;
+  const hasReceipt = !!(payment && payment.receiptNo);
   const intros = {
     welcome: {
-      subject: `Your ${ORG_CODE} Membership ID Card`,
-      text: "Thank you for becoming a member. Please find your membership ID card attached to this email.",
+      subject: `Welcome to ${ORG_CODE}: Your Membership ID Card${hasReceipt ? " and Receipt" : ""} - reg.`,
+      text: [`Thank you for becoming a member of the ${society}. Your membership ID card is attached to this email.`],
     },
     renewal: {
-      subject: `Your ${ORG_CODE} Membership has been renewed`,
-      text: "Thank you for renewing your membership. Please find your updated membership ID card attached to this email.",
+      subject: `Your ${ORG_CODE} Membership Renewal: ID Card${hasReceipt ? " and Receipt" : ""} - reg.`,
+      text: [`Thank you for renewing your membership with the ${society}. Your updated membership ID card is attached to this email.`],
     },
     planChange: {
-      subject: `Your ${ORG_CODE} Membership plan has been changed`,
-      text: "Your membership plan has been changed and you have a new membership ID. Your previous plan, its membership ID and its ID card are no longer valid. Please find your new membership ID card attached to this email.",
+      subject: `Your New ${ORG_CODE} Membership ID and ID Card - reg.`,
+      text: [
+        `Your membership with the ${society} has been changed to ${plan} Membership, and you have been given a new membership ID. Your new membership ID card is attached to this email.`,
+      ],
+      after: [p("Your previous membership ID and ID card are no longer valid. Please use only your new membership ID and ID card from now on.")],
     },
     resend: {
-      subject: `Your ${ORG_CODE} Membership ID Card`,
-      text: "Please find your membership ID card attached to this email.",
+      subject: `Your ${ORG_CODE} Membership ID Card - reg.`,
+      text: [`Your membership ID card from the ${society} is attached to this email.`],
     },
   };
   const intro = intros[kind] || intros.resend;
@@ -242,7 +272,7 @@ async function sendCardEmail(member, kind = "welcome", { payment = null } = {}) 
   const attachments = [
     { filename: `${ORG_CODE}-ID-Card-${member.membershipId}.pdf`, content: await generateIdCard(member), contentType: "application/pdf" },
   ];
-  if (payment && payment.receiptNo) {
+  if (hasReceipt) {
     attachments.push({
       filename: `Receipt-${payment.receiptNo.replace(/\//g, "-")}.pdf`,
       content: await generateReceipt(member, payment),
@@ -251,14 +281,16 @@ async function sendCardEmail(member, kind = "welcome", { payment = null } = {}) 
   }
 
   const blocks = [
-    p(intro.text),
+    ...intro.text.map((t) => p(t)),
     table(detailsRows(member)),
-    ...(payment && payment.receiptNo ? [p(`The receipt for your payment (No. ${payment.receiptNo}) is also attached.`)] : []),
+    ...(intro.after || []),
+    ...(hasReceipt ? [p(`We have also attached the receipt for your payment (Receipt No. ${payment.receiptNo}).`)] : []),
     p(
-      "The card has a front and a back. Please keep it safe and carry it with you to the Society's programmes: save the PDF on your phone, or print it (photo paper gives the best result)."
+      "The ID card has two sides, a front and a back. Please keep it safe and bring it with you to the Society's programmes. You can save the PDF on your phone or print it."
     ),
-    p("You can download your ID card and receipts, update your contact details and renew your membership from your member account:"),
+    p("From your member account, you can download your ID card and receipts, update your contact details and renew your membership:"),
     button("Go to my member account", accountUrl()),
+    ...questionsLine(),
   ];
 
   return send({ to: member.email, subject: intro.subject, title: "Membership ID Card", greeting: greetingFor(member), blocks, attachments });
@@ -289,17 +321,32 @@ async function sendReminderEmail(member, daysLeft) {
 }
 
 // One-time code for joining (purpose JOIN) or logging in (purpose LOGIN).
-async function sendCodeEmail(email, codeValue, purpose, minutes) {
+// member: the member logging in, so the email greets them by title and name.
+async function sendCodeEmail(email, codeValue, purpose, minutes, { member = null } = {}) {
   const joining = purpose === "JOIN";
+  const contact = CONTACT.email ? ` at ${spelledEmail(CONTACT.email)}` : "";
   return send({
     to: email,
-    subject: joining ? `${codeValue} is your ${ORG_CODE} email verification code` : `${codeValue} is your ${ORG_CODE} member login code`,
+    subject: joining ? `${ORG_CODE} Membership Application Email Verification OTP - reg.` : `${ORG_CODE} Membership Portal Login OTP - reg.`,
     title: joining ? "Email Verification" : "Member Login",
-    greeting: joining ? "Applicant" : "Member",
+    greeting: joining ? "Applicant" : member ? greetingFor(member) : "Member",
     blocks: [
-      p(joining ? "Use this code to verify your email address for your membership application:" : "Use this code to log in to your member account:"),
+      p(
+        joining
+          ? "Please use the following One-Time Password (OTP) to verify your email address for your membership application:"
+          : "As part of our secure login process, please use the following One-Time Password (OTP) to access your account:"
+      ),
+      p(joining ? "OTP for Email Verification:" : "OTP for Login:"),
       code(codeValue),
-      p(`The code is valid for ${minutes} minutes. Do not share it with anyone. If you did not request it, you can ignore this email.`),
+      p("Please note:"),
+      list([
+        `This OTP is valid for the next ${minutes} minutes only. After this period, you will need to request a new OTP.`,
+        "Do not share this OTP with anyone to ensure the security of your account.",
+        `If you did not request this ${joining ? "OTP" : "login"} or have any questions, please contact our support team immediately${contact}.`,
+      ]),
+      p(
+        `Thank you for choosing the Membership of ${ORG_NAME}. We are committed to keeping your account and personal information secure.`
+      ),
     ],
     devNote: `code ${codeValue}`,
   });

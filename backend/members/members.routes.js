@@ -11,6 +11,7 @@ const { buildMemberFilter, pagination } = require("./query");
 const { serializeMember, serializeRow } = require("./serialize");
 const { renewalPeriod } = require("./renewal");
 const { addPayment } = require("../payments/service");
+const { currentSecretarySignature } = require("../settings/secretarySignature");
 const Application = require("../join/Application");
 const { generateIdCard } = require("../idcard/idCard");
 const { generateReceipt } = require("../idcard/receipt");
@@ -126,6 +127,8 @@ router.post("/", memberUpload, async (req, res) => {
   const member = new Member({
     ...fields,
     membershipId: typedId || (await nextMembershipId(data.membershipType)),
+    secretarySignature: currentSecretarySignature(), // the signature current at registration
+
     status: expiryDate && expiryDate < todayIST() ? "EXPIRED" : "ACTIVE",
     source: "ADMIN",
     planStartDate: data.joinDate,

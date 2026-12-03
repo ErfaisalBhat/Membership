@@ -22,15 +22,15 @@ function idInUse(id, exceptId = null) {
   });
 }
 
-// The plan's prefix (config/membership.js) and one running number shared by all plans
-// (counter "member-no"), so no two members have the same number: HM00001, AM00002, LM00003 …
-// Members registered before this kept their old ID (ORG-2026-000123).
+// The plan's prefix (config/membership.js) and that plan's own running number
+// (counter "member-no-<prefix>"): AM0001, AM0002 … next to HM0001, EM0001 …
+// Members registered before this kept their old ID (AM00002, ORG-2026-000123).
 // The admin can also type an ID by hand; a number already taken that way is skipped.
 async function nextMembershipId(membershipType) {
   const type = MEMBERSHIP_TYPES[membershipType];
   if (!type || !type.idPrefix) throw new Error(`No ID prefix for membership type ${membershipType}`);
   for (;;) {
-    const id = `${type.idPrefix}${String(await nextSeq("member-no")).padStart(5, "0")}`;
+    const id = `${type.idPrefix}${String(await nextSeq(`member-no-${type.idPrefix}`)).padStart(4, "0")}`;
     if (!(await idInUse(id))) return id;
   }
 }

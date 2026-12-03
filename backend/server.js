@@ -21,6 +21,7 @@ const { digilockerProblem } = require("./digilocker/provider");
 const { EMAIL_LOG_ONLY } = require("./mail/mailer");
 const { startExpiryJob } = require("./expiry/expiry.job");
 const { loadFees } = require("./settings/fees");
+const { loadSecretarySignature } = require("./settings/secretarySignature");
 
 const app = express();
 if (process.env.TRUST_PROXY === "1") app.set("trust proxy", 1);
@@ -115,6 +116,7 @@ connectDB()
   // old "one member per email / per ID" indexes now that one person can hold several plans).
   .then(() => require("./members/Member").syncIndexes())
   .then(loadFees) // fees set by the admin replace the ones in config/membership.js
+  .then(loadSecretarySignature) // the Secretary's signature for cards of new members
   .then(() => {
     app.listen(PORT, HOST, () => {
       console.log(`Membership API running on http://localhost:${PORT}`);

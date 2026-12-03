@@ -40,9 +40,9 @@ export function Field({ label, htmlFor, required, error, hint, children, classNa
 export function Section({ title, description, children, aside }) {
   return (
     <section className="rounded-lg border border-slate-200 bg-white shadow-xs">
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 px-5 py-4 sm:px-6">
+      <div className="box-head flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 px-5 py-4 sm:px-6">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+          <h2 className="box-title text-base font-semibold text-slate-900">{title}</h2>
           {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
         </div>
         {aside}
@@ -57,8 +57,8 @@ export function Card({ title, action, children, className = "", padded = true })
   return (
     <section className={`min-w-0 rounded-lg border border-slate-200 bg-white shadow-xs ${className}`}>
       {title && (
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
-          <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+        <div className="box-head flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
+          <h2 className="box-title text-sm font-semibold text-slate-900">{title}</h2>
           {action}
         </div>
       )}

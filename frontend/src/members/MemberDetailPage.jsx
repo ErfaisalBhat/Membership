@@ -6,7 +6,7 @@ import { formatBytes, formatDate, formatMoney } from "../shared/format";
 import StatusBadge from "../ui/StatusBadge";
 import Icon from "../ui/icons";
 import FileViewer from "../ui/FileViewer";
-import { Alert, Card, Details, Spinner, buttonClass } from "../ui/form";
+import { Alert, Card, Spinner, buttonClass } from "../ui/form";
 import ChangePlanPanel from "./ChangePlanPanel";
 import RenewPanel from "./RenewPanel";
 import StatusPanel from "./StatusPanel";
@@ -20,24 +20,54 @@ const DOC_LABELS = {
   idProof: "Valid ID card",
 };
 
-// A box whose content opens on click, so rarely used forms don't make the page long.
-function Collapsible({ title, children }) {
+// A row whose form opens on click, so rarely used forms don't make the page long.
+// Used inside the "Administration" box, one row per action.
+function Collapsible({ title, description, children }) {
   const [open, setOpen] = useState(false);
   return (
-    <section className="rounded-lg border border-slate-200 bg-white shadow-xs">
+    <div>
       <button
         type="button"
-        className="flex w-full items-center justify-between gap-3 px-5 py-3 text-left text-sm font-semibold text-slate-900 hover:bg-slate-50"
+        className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left hover:bg-brand-50"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        {title}
-        <span className={`text-slate-400 transition-transform ${open ? "rotate-90" : ""}`} aria-hidden="true">
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold text-brand-700">{title}</span>
+          {description && <span className="block text-xs text-slate-500">{description}</span>}
+        </span>
+        <span className={`text-lg leading-none text-brand-500 transition-transform ${open ? "rotate-90" : ""}`} aria-hidden="true">
           ›
         </span>
       </button>
-      {open && <div className="border-t border-slate-100 p-5">{children}</div>}
-    </section>
+      {open && <div className="border-t border-slate-100 bg-white p-5">{children}</div>}
+    </div>
+  );
+}
+
+// One fact in the strip under the member's name.
+function Fact({ label, children, mono = false }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{label}</dt>
+      <dd className={`mt-1 text-sm text-slate-900 ${mono ? "font-mono tracking-wide" : ""}`}>{children}</dd>
+    </div>
+  );
+}
+
+// Label / value rows separated by hairlines, like a printed register. wide rows span both columns.
+function Register({ rows }) {
+  return (
+    <dl className="grid grid-cols-1 sm:grid-cols-2 sm:gap-x-10">
+      {rows
+        .filter(([, v]) => v !== undefined && v !== null && v !== "")
+        .map(([label, value, wide]) => (
+          <div key={label} className={`grid min-w-0 grid-cols-[8.5rem_1fr] gap-3 border-b border-slate-100 py-3 ${wide ? "sm:col-span-2" : ""}`}>
+            <dt className="pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{label}</dt>
+            <dd className="min-w-0 break-words text-sm text-slate-900">{value}</dd>
+          </div>
+        ))}
+    </dl>
   );
 }
 
@@ -138,12 +168,19 @@ export default function MemberDetailPage() {
     ? [af.designation, af.department, af.institution, af.state].filter(Boolean).join(", ")
     : "Not affiliated to any institute";
 
+  const planStart = member.planStartDate || member.joinDate;
+  const validity = member.expiryDate ? formatDate(member.expiryDate) : "Lifetime";
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <FileViewer file={viewing} onClose={closeViewer} />
-      <Link to="/admin/members" className="text-sm text-slate-500 hover:text-slate-800">
-        ← Members
-      </Link>
+      <nav aria-label="Breadcrumb" className="text-sm text-slate-500">
+        <Link to="/admin/members" className="hover:text-brand-700 hover:underline">
+          Members
+        </Link>
+        <span className="mx-2 text-slate-300">/</span>
+        <span className="text-slate-700">{member.name}</span>
+      </nav>
 
       {flash && (
         <Alert kind="success" onClose={() => setFlash("")}>
@@ -152,74 +189,64 @@ export default function MemberDetailPage() {
       )}
       {error && <Alert onClose={() => setError("")}>{error}</Alert>}
 
-      <Card>
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+      {/* Record header: photograph, name, plan and the key facts */}
+      <section className="border border-t-4 border-slate-200 border-t-brand-700 bg-white">
+        <div className="flex flex-col gap-6 p-6 sm:flex-row sm:items-start">
           {photoUrl ? (
             <button
               type="button"
               title="View photograph"
-              className="h-28 w-22 shrink-0 overflow-hidden rounded-md border border-slate-200 bg-slate-100 hover:ring-2 hover:ring-brand-500/40"
+              className="h-32 w-26 shrink-0 overflow-hidden border border-slate-300 bg-slate-100 p-0.5 hover:border-brand-500"
               onClick={() => setViewing({ path: `/members/${id}/files/photo`, title: DOC_LABELS.photo })}
             >
               <img src={photoUrl} alt={`Photo of ${member.name}`} className="h-full w-full object-cover" />
             </button>
           ) : (
-            <div className="flex h-28 w-22 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-xs text-slate-400">No photo</div>
+            <div className="flex h-32 w-26 shrink-0 items-center justify-center border border-slate-300 bg-slate-50 text-xs text-slate-400">No photo</div>
           )}
+
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl font-semibold tracking-tight">{member.name}</h1>
-              <StatusBadge status={member.status} large />
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-600">{member.typeLabel}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-3">
+              <h1 className="text-3xl leading-tight sm:text-4xl">{member.name}</h1>
+              <StatusBadge status={member.status} />
             </div>
-            <p className="mt-1 font-mono text-sm text-slate-600">{member.membershipId}</p>
-            <p className="mt-1 text-sm text-slate-600">
-              {member.typeLabel} · Joined {formatDate(member.joinDate)} · {member.expiryDate ? `Valid till ${formatDate(member.expiryDate)}` : "Lifetime"}
-              {member.source === "ONLINE" && " · Joined online"}
-            </p>
             {member.status === "INACTIVE" && member.statusReason && (
               <p className="mt-2 text-sm text-slate-700">
-                <span className="font-medium">Reason debarred:</span> {member.statusReason}
+                <span className="font-semibold">Reason debarred:</span> {member.statusReason}
               </p>
             )}
+
+            <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-slate-100 pt-4 sm:grid-cols-4">
+              <Fact label="Membership No." mono>
+                {member.membershipId}
+              </Fact>
+              <Fact label="Member since">{formatDate(member.joinDate)}</Fact>
+              <Fact label="Valid till">{validity}</Fact>            </dl>
           </div>
-          <div className="flex shrink-0 flex-col gap-2">
+
+          <div className="flex shrink-0 flex-row gap-2 sm:flex-col">
             <Link to={`/admin/members/${id}/edit`} className={buttonClass.secondary}>
               Edit details
             </Link>
           </div>
         </div>
-      </Card>
-
-      {member.planHistory?.length > 0 && (
-        <Card title="Plan history" padded={false}>
-          <ul className="divide-y divide-slate-100">
-            {[...member.planHistory].reverse().map((p) => (
-              <li key={p._id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-                <span className="min-w-0">
-                  <span className="font-medium text-slate-900">{typeLabel(config, p.membershipType)}</span>
-                  <span className="ml-2 font-mono text-sm text-slate-500 line-through">{p.membershipId}</span>
-                  <span className="block text-xs text-slate-500">
-                    {formatDate(p.from)} – {formatDate(p.endedOn)} · Changed to {typeLabel(config, p.changedTo)} ({p.changedToId})
-                  </span>
-                </span>
-                <span className="rounded-sm bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Ended</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
+      </section>
 
       {/* People registered before "one person, one plan" may have a separate record per plan. */}
       {otherPlans.length > 0 && (
-        <Card title="Other records with this email (registered earlier)" padded={false}>
-          <ul className="divide-y divide-slate-100">
+        <section className="border border-amber-300 bg-amber-50">
+          <p className="border-b border-amber-200 px-5 py-2.5 text-sm font-semibold text-amber-900">
+            Other records with this email (registered before one person, one plan)
+          </p>
+          <ul className="divide-y divide-amber-200">
             {otherPlans.map((p) => (
               <li key={p._id}>
-                <Link to={`/admin/members/${p._id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 hover:bg-slate-50">
+                <Link to={`/admin/members/${p._id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 hover:bg-amber-100/60">
                   <span className="min-w-0">
                     <span className="font-medium text-slate-900">{p.typeLabel}</span>
                     <span className="ml-2 font-mono text-sm text-slate-600">{p.membershipId}</span>
-                    <span className="block text-xs text-slate-500">
+                    <span className="block text-xs text-slate-600">
                       Joined {formatDate(p.joinDate)} · {p.expiryDate ? `Valid till ${formatDate(p.expiryDate)}` : "Lifetime"}
                     </span>
                   </span>
@@ -228,20 +255,19 @@ export default function MemberDetailPage() {
               </li>
             ))}
           </ul>
-        </Card>
+        </section>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="min-w-0 space-y-4 lg:col-span-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <div className="min-w-0 space-y-5 lg:col-span-2">
           <Card title="Member details">
-            <Details
-              columns={3}
+            <Register
               rows={[
                 ["Email", member.email],
-                ["Number", member.whatsapp],
+                ["Mobile number", member.whatsapp],
                 ...(isInstitution
                   ? [
-                      ["Authorized contact person", member.contactPerson],
+                      ["Contact person", member.contactPerson],
                       [
                         "PAN",
                         member.pan?.number
@@ -250,84 +276,50 @@ export default function MemberDetailPage() {
                       ],
                     ]
                   : [
-                      ["Mother's name", member.motherName],
                       ["Father's name", member.fatherName],
+                      ["Mother's name", member.motherName],
                       ["Gender", member.gender],
                       ["Date of birth", formatDate(member.dob)],
                     ]),
-                ["Current address", addressText],
-                ["Institution of affiliation", affiliationText],
+                ["Address", addressText, true],
+                ["Affiliation", affiliationText, true],
               ]}
             />
-          </Card>
-
-          <Card title="Documents">
-            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {/* The photograph is shown at the top of the page (click it to enlarge). */}
-              {Object.keys(DOC_LABELS).filter((key) => key !== "photo").map((key) => {
-                const doc = member.documents?.[key];
-                if (!doc) return null;
-                return (
-                  <li key={key} className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">
-                        {DOC_LABELS[key]}
-                        {key === "idProof" && member.idProofType ? ` (${member.idProofType})` : ""}
-                      </p>
-                      <p className="truncate text-xs text-slate-500" title={doc.originalName}>
-                        {doc.originalName} · {formatBytes(doc.size)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      className={`${buttonClass.ghost} shrink-0`}
-                      onClick={() =>
-                        setViewing({
-                          path: `/members/${id}/files/${key}`,
-                          title: `${DOC_LABELS[key]}${key === "idProof" && member.idProofType ? ` (${member.idProofType})` : ""}`,
-                        })
-                      }
-                    >
-                      View
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
           </Card>
 
           <Card title="Payments" padded={false}>
             <div className="overflow-x-auto">
               <table className="min-w-full text-sm">
-                <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+                <thead className="text-left text-[11px] font-semibold uppercase tracking-wider">
                   <tr>
-                    <th className="px-4 py-2.5">Date</th>
-                    <th className="px-4 py-2.5">For</th>
-                    <th className="px-4 py-2.5">Paid</th>
-                    <th className="px-4 py-2.5">Receipt</th>
+                    <th className="px-5 py-2.5">Date</th>
+                    <th className="px-5 py-2.5">Particulars</th>
+                    <th className="px-5 py-2.5 text-right">Amount</th>
+                    <th className="px-5 py-2.5">Receipt</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {[...member.payments].reverse().map((p) => (
-                    <tr key={p._id}>
-                      <td className="whitespace-nowrap px-4 py-3 tabular-nums">{formatDate(p.date)}</td>
-                      <td className="px-4 py-3">
-                        {PAYMENT_KINDS[p.kind] || p.kind}
+                    <tr key={p._id} className="align-top">
+                      <td className="whitespace-nowrap px-5 py-3 tabular-nums">{formatDate(p.date)}</td>
+                      <td className="px-5 py-3">
+                        <span className="font-medium text-slate-900">{PAYMENT_KINDS[p.kind] || p.kind}</span>
                         <div className="text-xs text-slate-500">
                           {formatDate(p.periodFrom)} – {p.periodTo ? formatDate(p.periodTo) : "Lifetime"}
                         </div>
                       </td>
-                      <td className="px-4 py-3">
-                        <span className="tabular-nums">{formatMoney(p.amount)}</span> · {p.mode}
-                        <div className="break-all text-xs text-slate-500">{p.reference || "No reference"}</div>
+                      <td className="px-5 py-3 text-right">
+                        <span className="font-medium tabular-nums text-slate-900">{formatMoney(p.amount)}</span>
+                        <div className="text-xs text-slate-500">{p.mode}</div>
+                        {p.reference && <div className="break-all text-xs text-slate-500">{p.reference}</div>}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-5 py-3">
                         {p.receiptNo ? (
-                          <button type="button" className={`${buttonClass.ghost} text-xs`} onClick={() => open(`/members/${id}/receipts/${p._id}.pdf`)}>
+                          <button type="button" className={`${buttonClass.ghost} font-mono text-xs`} onClick={() => open(`/members/${id}/receipts/${p._id}.pdf`)}>
                             {p.receiptNo}
                           </button>
                         ) : (
-                          <span className="text-slate-400">–</span>
+                          <span className="text-xs text-slate-400">No receipt</span>
                         )}
                       </td>
                     </tr>
@@ -337,6 +329,63 @@ export default function MemberDetailPage() {
             </div>
           </Card>
 
+          {member.planHistory?.length > 0 && (
+            <Card title="Plan history">
+              <ol className="ml-1.5 space-y-5 border-l border-brand-200 pl-6">
+                <li className="relative">
+                  <span className="absolute -left-[1.85rem] top-1 h-3 w-3 rounded-full bg-brand-700 ring-4 ring-white" aria-hidden="true" />
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-600">Current plan</p>
+                  <p className="mt-0.5 text-sm">
+                    <span className="font-semibold text-slate-900">{member.typeLabel}</span>
+                    <span className="ml-2 font-mono text-slate-600">{member.membershipId}</span>
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    From {formatDate(planStart)} · {member.expiryDate ? `valid till ${validity}` : "lifetime"}
+                  </p>
+                </li>
+                {[...member.planHistory].reverse().map((p) => (
+                  <li key={p._id} className="relative">
+                    <span className="absolute -left-[1.85rem] top-1 h-3 w-3 rounded-full border-2 border-slate-400 bg-white ring-4 ring-white" aria-hidden="true" />
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Ended {formatDate(p.endedOn)}</p>
+                    <p className="mt-0.5 text-sm">
+                      <span className="font-semibold text-slate-700">{typeLabel(config, p.membershipType)}</span>
+                      <span className="ml-2 font-mono text-slate-500 line-through">{p.membershipId}</span>
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {formatDate(p.from)} – {formatDate(p.endedOn)} · changed to {typeLabel(config, p.changedTo)} ({p.changedToId})
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </Card>
+          )}
+
+          <Card title="Documents" padded={false}>
+            <ul className="divide-y divide-slate-100">
+              {/* The photograph is shown at the top of the page (click it to enlarge). */}
+              {Object.keys(DOC_LABELS)
+                .filter((key) => key !== "photo")
+                .map((key) => {
+                  const doc = member.documents?.[key];
+                  if (!doc) return null;
+                  const title = `${DOC_LABELS[key]}${key === "idProof" && member.idProofType ? ` (${member.idProofType})` : ""}`;
+                  return (
+                    <li key={key} className="flex min-w-0 items-center justify-between gap-3 px-5 py-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-slate-900">{title}</p>
+                        <p className="truncate text-xs text-slate-500" title={doc.originalName}>
+                          {doc.originalName} · {formatBytes(doc.size)}
+                        </p>
+                      </div>
+                      <button type="button" className={`${buttonClass.ghost} shrink-0`} onClick={() => setViewing({ path: `/members/${id}/files/${key}`, title })}>
+                        View
+                      </button>
+                    </li>
+                  );
+                })}
+            </ul>
+          </Card>
+
           {member.remarks && (
             <Card title="Remarks">
               <p className="whitespace-pre-line text-sm text-slate-800">{member.remarks}</p>
@@ -344,7 +393,7 @@ export default function MemberDetailPage() {
           )}
         </div>
 
-        <div className="space-y-4">
+        <div className="space-y-5">
           <Card title="ID card">
             <div className="space-y-2">
               <button type="button" className={`${buttonClass.primary} w-full`} onClick={() => open(`/members/${id}/card.pdf`)}>
@@ -353,29 +402,38 @@ export default function MemberDetailPage() {
               <button type="button" className={`${buttonClass.secondary} w-full`} disabled={busy === "email"} onClick={emailCard}>
                 <Icon name="mail" className="h-4 w-4" /> {busy === "email" ? "Sending…" : "Email to member"}
               </button>
-              <p className="pt-2 text-xs text-slate-500">
-                QR verification link:{" "}
-                <a href={verifyLink} target="_blank" rel="noreferrer" className="break-all text-brand-700 hover:underline">
-                  {verifyLink}
-                </a>
-              </p>            </div>
+            </div>
+            <div className="mt-4 border-t border-slate-100 pt-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">QR verification link</p>
+              <a href={verifyLink} target="_blank" rel="noreferrer" className="mt-1 block break-all text-xs text-brand-600 hover:underline">
+                {verifyLink}
+              </a>
+            </div>
           </Card>
 
-          {member.status !== "INACTIVE" && (
-            <Collapsible key={`plan-${member.membershipId}`} title="Upgrade / Downgrade plan">
-              <ChangePlanPanel key={member.membershipId} member={member} config={config} onDone={updated} />
-            </Collapsible>
-          )}
+          <Card title="Administration" padded={false}>
+            <div className="divide-y divide-slate-100">
+              {member.status !== "INACTIVE" && (
+                <Collapsible key={`plan-${member.membershipId}`} title="Upgrade / Downgrade plan" description="Move to another plan with a new ID">
+                  <ChangePlanPanel key={member.membershipId} member={member} config={config} onDone={updated} />
+                </Collapsible>
+              )}
 
-          {canRenew && (
-            <Collapsible key={`renew-${member.expiryDate}`} title="Record a renewal">
-              <RenewPanel key={member.expiryDate} member={member} config={config} onDone={updated} />
-            </Collapsible>
-          )}
+              {canRenew && (
+                <Collapsible key={`renew-${member.expiryDate}`} title="Record a renewal" description="Extend the validity after payment">
+                  <RenewPanel key={member.expiryDate} member={member} config={config} onDone={updated} />
+                </Collapsible>
+              )}
 
-          <Collapsible key={`status-${member.status}`} title={member.status === "INACTIVE" ? "Reinstate" : "Debar"}>
-            <StatusPanel member={member} onDone={updated} />
-          </Collapsible>
+              <Collapsible
+                key={`status-${member.status}`}
+                title={member.status === "INACTIVE" ? "Reinstate" : "Debar"}
+                description={member.status === "INACTIVE" ? "Make the membership active again" : "Suspend this membership"}
+              >
+                <StatusPanel member={member} onDone={updated} />
+              </Collapsible>
+            </div>
+          </Card>
         </div>
       </div>
     </div>

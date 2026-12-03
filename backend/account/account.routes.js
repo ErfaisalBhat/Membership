@@ -62,9 +62,10 @@ router.post("/otp", loginLimiter, async (req, res) => {
   let emailLogOnly = false;
   if (await Member.exists({ email })) {
     // A debarred member is told so here, and no code is sent.
-    if (!(await Member.exists({ email, ...NOT_DEBARRED }))) return debarred(res);
+    const member = await Member.findOne({ email, ...NOT_DEBARRED }).select("name contactPerson membershipType").lean();
+    if (!member) return debarred(res);
     const code = await createCode(email, "LOGIN");
-    const result = await trySend(() => sendCodeEmail(email, code, "LOGIN", CODE_MINUTES));
+    const result = await trySend(() => sendCodeEmail(email, code, "LOGIN", CODE_MINUTES, { member }));
     if (!result.sent) return res.status(502).json({ message: "We could not send the email. Please try again later." });
     emailLogOnly = result.simulated;
   }

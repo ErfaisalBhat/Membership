@@ -31,7 +31,7 @@ function NavItem({ to, end, icon, label, collapsed, badge, exclude }) {
         (collapsed ? (
           <span className="absolute right-3 top-1.5 h-2 w-2 rounded-full bg-white" aria-hidden="true" />
         ) : (
-          <span className="min-w-6 bg-white px-1.5 py-0.5 text-center text-xs font-semibold text-zinc-900">{badge}</span>
+          <span className="min-w-6 bg-white px-1.5 py-0.5 text-center text-xs font-semibold text-brand-700">{badge}</span>
         ))}
     </NavLink>
   );
@@ -39,9 +39,9 @@ function NavItem({ to, end, icon, label, collapsed, badge, exclude }) {
 
 function Sidebar({ pending, collapsed = false, onToggle }) {
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-zinc-900 text-white">
+    <div className="flex h-full flex-col overflow-hidden bg-brand-700 text-white">
       <div className={`flex items-center pb-2 pt-4 ${collapsed ? "justify-center" : "justify-between pl-4 pr-3"}`}>
-        {!collapsed && <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500">Administration</p>}
+        {!collapsed && <p className="text-[11px] font-semibold uppercase tracking-widest text-white/50">Administration</p>}
         {onToggle && (
           <button
             type="button"
@@ -60,8 +60,7 @@ function Sidebar({ pending, collapsed = false, onToggle }) {
         <NavItem to="/admin/members/new" icon="plus" label="Add Members" collapsed={collapsed} />
         <NavItem to="/admin/applications" icon="inbox" label="Approvals" collapsed={collapsed} badge={pending} />
         <NavItem to="/admin/members" icon="users" label="Members" collapsed={collapsed} exclude="/admin/members/new" />
-        <NavItem to="/admin/fees" icon="id" label="Fees" collapsed={collapsed} />
-      </nav>
+        <NavItem to="/admin/fees" icon="id" label="Fees" collapsed={collapsed} />      </nav>
       <div className="border-t border-white/10 py-3">
         <NavItem to="/admin/password" icon="key" label="Change password" collapsed={collapsed} />
       </div>
@@ -99,7 +98,7 @@ export default function AdminLayout() {
       </aside>
 
       {/* Mobile top bar */}
-      <div className="sticky top-0 z-30 flex items-center justify-between bg-zinc-900 px-4 py-3 lg:hidden">
+      <div className="sticky top-0 z-30 flex items-center justify-between bg-brand-700 px-4 py-3 lg:hidden">
         <Brand config={config} to="/admin" light />
         <button type="button" onClick={() => setOpen(true)} className="p-2 text-zinc-200 hover:bg-white/10" aria-label="Open menu">
           <Icon name="menu" className="h-4 w-4 shrink-0" />
@@ -119,11 +118,11 @@ export default function AdminLayout() {
 
       <div className={`min-w-0 flex-1 transition-[padding] duration-200 ${collapsed ? "lg:pl-16" : "lg:pl-64"}`}>
         {/* Top bar: sidebar toggle, section, date, signed-in user */}
-        <header className="flex items-center justify-between gap-4 border-b border-zinc-200 bg-white px-4 py-3 sm:px-6">
+        <header className="flex items-center justify-between gap-4 border-b-2 border-brand-700 bg-white px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             {/* The page's own title is just below, so the bar shows only the organisation
                 (on phones the dark bar above already shows it). */}
-            <p className="hidden truncate text-[11px] font-semibold uppercase tracking-widest text-zinc-500 lg:block">{config?.orgName || "Administration"}</p>
+            <p className="font-serif hidden truncate text-lg font-semibold lg:block">{config?.orgName || "Administration"}</p>
           </div>
           <div className="flex shrink-0 items-center gap-4">
             <span className="hidden text-sm text-zinc-700 capitalize sm:inline">{username}</span>
@@ -137,7 +136,7 @@ export default function AdminLayout() {
           </div>
         </header>
 
-        <main className={`mx-auto px-4 py-5 sm:px-6 lg:py-6${collapsed ? "max-w-6xl lg:max-w-7xl" : "max-w-6xl"}`}>
+        <main className={`mx-auto px-4 py-5 sm:px-6 lg:py-6 ${collapsed ? "max-w-6xl lg:max-w-7xl" : "max-w-6xl"}`}>
           <Outlet />
         </main>
       </div>

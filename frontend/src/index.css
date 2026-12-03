@@ -34,27 +34,58 @@ h3 {
   zoom: 1.1;
 }
 
-/* Admin portal: Tahoma throughout, justified body text */
+/* Admin portal: Tahoma for all text, headings included */
 .admin-ui {
   font-family: Tahoma, "Noto Sans Devanagari", Verdana, "Segoe UI", sans-serif;
   font-feature-settings: normal;
   letter-spacing: normal;
-  background: #f4f4f5;
+  background: #f6f5f1; /* warm paper white */
 
-  /* Neutral, institutional palette for the admin area only (charcoal + greys).
-     The public site and ID card keep the navy brand colours. */
-  --color-brand-50: #f4f4f5;
-  --color-brand-100: #e4e4e7;
-  --color-brand-200: #d4d4d8;
-  --color-brand-500: #52525b;
-  --color-brand-600: #3f3f46;
-  --color-brand-700: #27272a;
-  --color-brand-800: #18181b;
-  --color-brand-900: #09090b;
+  /* Academic palette for the admin area only: Oxford Blue (#002147) and its tints.
+     The public site and ID card keep their own navy brand colours. */
+  --color-brand-50: #f1f4f8;
+  --color-brand-100: #dde4ee;
+  --color-brand-200: #b9c6d8;
+  --color-brand-500: #3e5a7e;
+  --color-brand-600: #1b365d;
+  --color-brand-700: #002147;
+  --color-brand-800: #001a38;
+  --color-brand-900: #00112a;
 
-  /* Squarer corners */
-  --radius-md: 3px;
-  --radius-lg: 4px;
+  /* Square corners */
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+}
+/* Headings in Oxford Blue. Tahoma everywhere, also where a class asks for serif, sans or
+   monospace (e.g. membership IDs in tables). */
+.admin-ui h1,
+.admin-ui h2:not(.uppercase) {
+  letter-spacing: 0;
+  color: var(--color-brand-700);
+}
+.admin-ui h1 {
+  font-weight: 700;
+}
+.admin-ui .font-serif,
+.admin-ui .font-sans,
+.admin-ui .font-mono {
+  font-family: Tahoma, "Noto Sans Devanagari", Verdana, "Segoe UI", sans-serif;
+}
+/* Box titles (Card / Section in ui/form.jsx) */
+.admin-ui .box-title {
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+}
+/* Box title rows: an Oxford Blue hairline under the heading */
+.admin-ui .box-head {
+  border-bottom-color: var(--color-brand-100);
+}
+/* Table header rows: small caps on a pale blue */
+.admin-ui thead {
+  background: var(--color-brand-50);
+  color: var(--color-brand-700);
 }
 .admin-ui .shadow-xs,
 .admin-ui .shadow-xl {

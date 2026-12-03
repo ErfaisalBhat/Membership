@@ -12,8 +12,8 @@
 // admin panel (saved in the database, see settings/fees.js), which then take their place.
 // The ID card shows each plan's Hindi name from idcard/assets/plan-<KEY>.png.
 
-// idPrefix:     start of the membership ID, followed by one running number shared by all plans:
-//               HM00001, AM00002, LM00003 …
+// idPrefix:     start of the membership ID, followed by the plan's own running number:
+//               AM0001, AM0002 … HM0001 … EM0001 …
 const MEMBERSHIP_TYPES = {
   ANNUAL: { label: "Annual Member", shortLabel: "Annual", idPrefix: "AM", fee: 2000, regularFee: 3000, validityMonths: 12 },
   LIFE: { label: "Life Member", shortLabel: "Life", idPrefix: "LM", fee: 4500, regularFee: 5000, validityMonths: null },

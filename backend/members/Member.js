@@ -61,6 +61,11 @@ const memberSchema = new mongoose.Schema(
 
     remarks: { type: String, default: "" },
 
+    // The Secretary's signature on this member's ID card: the one current when they were
+    // registered (settings/secretarySignature.js). "" = the original signature. Never changed
+    // afterwards, so a new signature only appears on cards of members registered later.
+    secretarySignature: { type: String, default: "" },
+
     // Random token used in the ID card QR code, so the verify link can't be guessed.
     verifyToken: {
       type: String,

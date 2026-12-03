@@ -8,6 +8,7 @@ import DashboardPage from "./admin/DashboardPage";
 import ApplicationsPage from "./admin/ApplicationsPage";
 import ApplicationDetailPage from "./admin/ApplicationDetailPage";
 import FeesPage from "./admin/FeesPage";
+import SignaturePage from "./admin/SignaturePage";
 import MembersPage from "./members/MembersPage";
 import MemberFormPage from "./members/MemberFormPage";
 import MemberDetailPage from "./members/MemberDetailPage";
@@ -60,6 +61,7 @@ export default function App() {
         <Route path="applications" element={<ApplicationsPage />} />
         <Route path="applications/:id" element={<ApplicationDetailPage />} />
         <Route path="fees" element={<FeesPage />} />
+        <Route path="applications/signature" element={<SignaturePage />} />
         <Route path="password" element={<ChangePasswordPage />} />
       </Route>
     </Routes>

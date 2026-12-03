@@ -190,7 +190,7 @@ export default function MemberFormPage() {
               hint={
                 isEdit
                   ? "Changing it means the member's printed ID card no longer matches. Must not be used by another member."
-                  : `Leave empty to give the next number automatically (${typeInfo(config, type)?.idPrefix || ""}00001 style). Must not be used by another member.`
+                  : `Leave empty to give the next number automatically (${typeInfo(config, type)?.idPrefix || ""}0001 style). Must not be used by another member.`
               }
             >
               <input
