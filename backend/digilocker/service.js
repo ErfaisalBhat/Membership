@@ -4,7 +4,7 @@ const { digilockerProvider, digilockerProblem } = require("./provider");
 const { DigilockerError, MESSAGES } = require("./errors");
 const { mapAadhaar, lockedPaths, cleanStored } = require("./aadhaar");
 const health = require("./health");
-const { FRONTEND_URL, ORG_CODE } = require("../config/membership");
+const { FRONTEND_URL, ORG_CODE, ORG_NAME } = require("../config/membership");
 
 // Aadhaar auto-fill for the join form:
 //   start()    -> URL of the DigiLocker consent page; DigiLocker sends the applicant back to
@@ -73,7 +73,7 @@ async function start(email, membershipType) {
       verificationId,
       redirectUrl,
       purpose: "Membership application",
-      companyName: ORG_CODE,
+      companyName: ORG_NAME, // shown on DigiLocker's consent screen ("share with …")
     });
     return { url };
   } catch (err) {

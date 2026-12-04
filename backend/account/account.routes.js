@@ -55,21 +55,23 @@ async function accountResponse(member) {
 }
 
 // POST /api/account/otp { email }
-// The answer is the same whether or not the email belongs to a member.
+// An email that is not a member's is told so, and no code is sent.
 router.post("/otp", loginLimiter, async (req, res) => {
   const email = normalizeEmail(req.body && req.body.email);
   if (!isValidEmail(email)) return res.status(400).json({ message: "Enter a valid email address.", errors: { email: "Enter a valid email address." } });
-  let emailLogOnly = false;
-  if (await Member.exists({ email })) {
-    // A debarred member is told so here, and no code is sent.
-    const member = await Member.findOne({ email, ...NOT_DEBARRED }).select("name contactPerson membershipType").lean();
-    if (!member) return debarred(res);
-    const code = await createCode(email, "LOGIN");
-    const result = await trySend(() => sendCodeEmail(email, code, "LOGIN", CODE_MINUTES, { member }));
-    if (!result.sent) return res.status(502).json({ message: "We could not send the email. Please try again later." });
-    emailLogOnly = result.simulated;
+  if (!(await Member.exists({ email }))) {
+    return res.status(404).json({
+      message: "No membership was found for this email address. Please check the spelling, or apply for membership if you are not a member yet.",
+      code: "NOT_MEMBER",
+    });
   }
-  res.json({ sent: true, email, emailLogOnly });
+  // A debarred member is told so here, and no code is sent.
+  const member = await Member.findOne({ email, ...NOT_DEBARRED }).select("name contactPerson membershipType").lean();
+  if (!member) return debarred(res);
+  const code = await createCode(email, "LOGIN");
+  const result = await trySend(() => sendCodeEmail(email, code, "LOGIN", CODE_MINUTES, { member }));
+  if (!result.sent) return res.status(502).json({ message: "We could not send the email. Please try again later." });
+  res.json({ sent: true, email, emailLogOnly: result.simulated });
 });
 
 // POST /api/account/verify { email, code }
