@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { useConfig } from "../api/useConfig";
 import { api } from "../api/client";
-import Brand from "../ui/Brand";
 import Icon from "../ui/icons";
 
 // Dark, institutional sidebar: white text, a thin white bar marks the active page.
@@ -99,7 +98,10 @@ export default function AdminLayout() {
 
       {/* Mobile top bar */}
       <div className="sticky top-0 z-30 flex items-center justify-between bg-brand-700 px-4 py-3 lg:hidden">
-        <Brand config={config} to="/admin" light />
+        <Link to="/admin" className="min-w-0">
+          <span className="block truncate text-sm font-semibold leading-tight text-white sm:text-base">Admin Access</span>
+          <span className="block text-xs text-brand-200">Portal</span>
+        </Link>
         <button type="button" onClick={() => setOpen(true)} className="p-2 text-zinc-200 hover:bg-white/10" aria-label="Open menu">
           <Icon name="menu" className="h-4 w-4 shrink-0" />
         </button>
