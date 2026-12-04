@@ -21,8 +21,7 @@ async function main() {
   const existing = await Admin.findOne({ username: username.toLowerCase() });
   if (existing) {
     existing.passwordHash = passwordHash;
-    existing.sessionTokenHash = null;
-    existing.sessionExpiresAt = null;
+    existing.sessions = []; // log out every device
     await existing.save();
     console.log(`Password reset for admin "${existing.username}".`);
   } else {

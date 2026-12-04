@@ -21,9 +21,15 @@ export function AuthProvider({ children }) {
       });
   }, [status]);
 
+  // Why the last session ended on its own (shown on the login page).
+  const [endedReason, setEndedReason] = useState("");
+
   // Any request that gets 401 ends the session.
   useEffect(() => {
-    const end = () => setStatus("out");
+    const end = (e) => {
+      setEndedReason(e.detail?.message || "Your session has expired. Please log in again.");
+      setStatus("out");
+    };
     window.addEventListener("mp:session-ended", end);
     return () => window.removeEventListener("mp:session-ended", end);
   }, []);
@@ -31,6 +37,7 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (user, password) => {
     const data = await api("/auth/login", { method: "POST", json: { username: user, password }, auth: false });
     tokenStore.set(data.token);
+    setEndedReason("");
     setUsername(data.username);
     setStatus("in");
   }, []);
@@ -45,7 +52,7 @@ export function AuthProvider({ children }) {
     setStatus("out");
   }, []);
 
-  const value = useMemo(() => ({ status, username, login, logout }), [status, username, login, logout]);
+  const value = useMemo(() => ({ status, username, endedReason, login, logout }), [status, username, endedReason, login, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

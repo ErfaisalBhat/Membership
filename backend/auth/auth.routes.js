@@ -17,6 +17,7 @@ const loginLimiter = rateLimit({
 
 const MAX_FAILED_LOGINS = 5; // wrong passwords in a row before the account is locked
 const LOCK_MINUTES = 15;
+const MAX_SESSIONS = 10; // devices logged in at once per admin
 
 // Used to make "unknown user" take as long as "wrong password".
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
@@ -45,27 +46,29 @@ router.post("/login", loginLimiter, async (req, res) => {
   }
   if (!admin || !ok) return res.status(401).json({ message: "Invalid username or password." });
 
-  // New login replaces any previous session.
+  // A new login adds a session; other devices stay logged in. Expired sessions are dropped,
+  // and only the newest MAX_SESSIONS are kept.
   admin.failedLogins = 0;
   admin.lockedUntil = null;
   const token = crypto.randomBytes(32).toString("hex");
-  admin.sessionTokenHash = hashToken(token);
-  admin.sessionExpiresAt = new Date(Date.now() + SESSION_HOURS * 3600 * 1000);
+  const expiresAt = new Date(Date.now() + SESSION_HOURS * 3600 * 1000);
+  const now = new Date();
+  admin.sessions = [...(admin.sessions || []).filter((s) => s.expiresAt > now), { tokenHash: hashToken(token), expiresAt }].slice(
+    -MAX_SESSIONS
+  );
   await admin.save();
 
-  res.json({ token, username: admin.username, expiresAt: admin.sessionExpiresAt });
+  res.json({ token, username: admin.username, expiresAt });
 });
 
 // GET /api/auth/me
 router.get("/me", requireAdmin, (req, res) => {
-  res.json({ username: req.admin.username, expiresAt: req.admin.sessionExpiresAt });
+  res.json({ username: req.admin.username, expiresAt: req.adminSession.expiresAt });
 });
 
-// POST /api/auth/logout
+// POST /api/auth/logout  (this device only)
 router.post("/logout", requireAdmin, async (req, res) => {
-  req.admin.sessionTokenHash = null;
-  req.admin.sessionExpiresAt = null;
-  await req.admin.save();
+  await Admin.updateOne({ _id: req.admin._id }, { $pull: { sessions: { tokenHash: req.adminSession.tokenHash } } });
   res.json({ message: "Logged out." });
 });
 

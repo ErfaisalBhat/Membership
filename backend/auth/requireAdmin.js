@@ -14,12 +14,11 @@ function bearerToken(req) {
 async function requireAdmin(req, res, next) {
   const token = bearerToken(req);
   if (!token) return res.status(401).json({ message: "Please log in." });
-  const admin = await Admin.findOne({
-    sessionTokenHash: hashToken(token),
-    sessionExpiresAt: { $gt: new Date() },
-  });
+  const tokenHash = hashToken(token);
+  const admin = await Admin.findOne({ sessions: { $elemMatch: { tokenHash, expiresAt: { $gt: new Date() } } } });
   if (!admin) return res.status(401).json({ message: "Your session has expired. Please log in again." });
   req.admin = admin;
+  req.adminSession = admin.sessions.find((s) => s.tokenHash === tokenHash);
   next();
 }
 

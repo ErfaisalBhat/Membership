@@ -13,7 +13,7 @@ const fieldClass =
   "block w-full border border-slate-400 bg-white px-3 py-2.5 text-[15px] text-slate-900 placeholder:text-slate-400 focus:border-[#002147] focus:outline-none focus:ring-2 focus:ring-[#002147]/20";
 
 export default function LoginPage() {
-  const { status, login } = useAuth();
+  const { status, endedReason, login } = useAuth();
   const { config } = useConfig();
   const navigate = useNavigate();
   const location = useLocation();
@@ -80,6 +80,11 @@ export default function LoginPage() {
           <div className="mt-4 h-px w-full bg-slate-300" aria-hidden="true" />
 
           <form onSubmit={submit} className="mt-8 space-y-6" noValidate>
+            {!error && endedReason && (
+              <div role="status" className="border-l-4 border-amber-600 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                {endedReason}
+              </div>
+            )}
             {error && (
               <div role="alert" className="border-l-4 border-red-700 bg-red-50 px-4 py-3 text-sm text-red-900">
                 {error}
