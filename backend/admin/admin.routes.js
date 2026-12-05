@@ -152,7 +152,20 @@ router.get("/applications/:id", async (req, res) => {
     await verifyApplication(application);
   }
   const orders = await PaymentOrder.find({ applicationId: application._id }).sort({ createdAt: -1 }).lean();
-  res.json({ application: serializeApplication(application, { full: true }), orders: orders.map(serializeOrder) });
+  // Paid on the payment page: the payment as reported by the webhook (transaction ID, amount ...).
+  const page = application.paymentReference
+    ? await ZohoPayment.findOne({ paymentId: referenceRegex(application.paymentReference) }).lean()
+    : null;
+  const pagePayment = application.paymentReference
+    ? {
+        transactionId: application.paymentReference,
+        status: page ? page.status : "",
+        amount: page ? page.amount : 0,
+        method: page ? page.method : "",
+        paidAt: page ? page.paidAt || page.createdAt : null,
+      }
+    : null;
+  res.json({ application: serializeApplication(application, { full: true }), orders: orders.map(serializeOrder), pagePayment });
 });
 
 // GET /api/admin/applications/:id/files/:kind
@@ -220,7 +233,7 @@ router.post("/applications/:id/approve", async (req, res) => {
     const { member, entry } = await createMemberFromApplication(application, {
       amount: zoho && zoho.amount > 0 ? zoho.amount : MEMBERSHIP_TYPES[application.membershipType].fee,
       mode: "Online",
-      reference: application.paymentReference ? `Zoho ${application.paymentReference}`.slice(0, 100) : "Zoho payment page",
+      reference: application.paymentReference ? String(application.paymentReference).slice(0, 100) : "Online payment page",
       date: todayIST(),
       source: "OFFLINE",
     });

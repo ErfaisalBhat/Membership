@@ -163,7 +163,7 @@ function Approve({ application, onDone, onRegistered }) {
     <div className="space-y-3">
       <p className="text-sm text-slate-600">
         {unverifiedPage
-          ? `Zoho has not confirmed this payment yet. Check it in your Zoho Payments dashboard (search for the applicant's email) before approving. When you approve, the applicant becomes a member at once and gets the welcome email with ID card and receipt.`
+          ? `This payment has not been confirmed yet. Check it in your payments dashboard (search for the applicant's email) before approving. When you approve, the applicant becomes a member at once and gets the welcome email with ID card and receipt.`
           : paid
           ? `Already paid. On approval they become a member at once and get the welcome email with ID card and receipt.`
           : `Check the details and documents. When you approve, the applicant is emailed a link to pay. They become a member and get their ID card once the payment is confirmed.`}
@@ -215,7 +215,7 @@ function Reject({ application, onDone }) {
       {application.paidOnPage && (
         <label className="flex items-start gap-2 text-sm text-slate-700">
           <input type="checkbox" className="mt-0.5 h-4 w-4" checked={paymentNotFound} onChange={(e) => setPaymentNotFound(e.target.checked)} />
-          <span>The payment was not found in Zoho (the applicant must pay again to reapply).</span>
+          <span>The payment was not found (the applicant must pay again to reapply).</span>
         </label>
       )}
       {confirming ? (
@@ -286,7 +286,7 @@ export default function ApplicationDetailPage() {
     ? { ok: true, text: "Paid online" }
     : a.paidOnPage
     ? a.paymentVerified
-      ? { ok: true, text: "Paid · confirmed by Zoho" }
+      ? { ok: true, text: "Paid · confirmed" }
       : { ok: false, text: "Paid · not confirmed yet" }
     : a.status === "PAID"
     ? { ok: true, text: "Paid" }
@@ -475,14 +475,43 @@ export default function ApplicationDetailPage() {
             </Card>
 
             <Card title="Payment history" padded={false}>
-              {data.orders.length === 0 ? (
-                <p className="px-5 py-3 text-sm text-slate-500">No online payment has been started.</p>
+              {data.orders.length === 0 && !data.pagePayment ? (
+                <p className="px-5 py-3 text-sm text-slate-500">
+                  {a.paidOnPage ? "Paid on the payment page. The transaction ID has not been received yet." : "No online payment has been started."}
+                </p>
               ) : (
                 <ul className="divide-y divide-slate-100">
+                  {data.pagePayment && (
+                    <li className="flex items-center justify-between gap-3 px-5 py-2.5">
+                      <div className="min-w-0">
+                        <p className="text-xs text-slate-500">Transaction ID</p>
+                        <p className="break-all font-mono text-xs text-slate-800">{data.pagePayment.transactionId}</p>
+                        <p className="text-xs text-slate-500">
+                          {[
+                            data.pagePayment.amount > 0 && `Rs. ${data.pagePayment.amount}`,
+                            data.pagePayment.method,
+                            data.pagePayment.paidAt && formatDate(data.pagePayment.paidAt),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      </div>
+                      {data.pagePayment.status === "succeeded" || a.paymentVerified ? (
+                        <StatusBadge status="PAID" />
+                      ) : (
+                        <StatusBadge status="PENDING" label="Not confirmed" />
+                      )}
+                    </li>
+                  )}
                   {data.orders.map((o) => (
                     <li key={o._id} className="flex items-center justify-between gap-3 px-5 py-2.5">
                       <div className="min-w-0">
                         <p className="font-mono text-xs text-slate-800">{o.orderNo}</p>
+                        {o.providerPaymentId && (
+                          <p className="break-all text-xs text-slate-700">
+                            Transaction ID: <span className="font-mono">{o.providerPaymentId}</span>
+                          </p>
+                        )}
                         <p className="text-xs text-slate-500">{formatDate(o.createdAt)}</p>
                         {o.failureReason && <p className="mt-0.5 text-xs text-slate-500">{o.failureReason}</p>}
                       </div>

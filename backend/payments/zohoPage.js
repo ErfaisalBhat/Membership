@@ -97,10 +97,10 @@ async function verifyApplication(application) {
 }
 
 async function checkReference(reference, application) {
-  if (!reference) return { verified: false, note: `Zoho has not reported a payment from ${application.email} yet.` };
+  if (!reference) return { verified: false, note: `No payment from ${application.email} has been received yet.` };
   const payment = await ZohoPayment.findOne({ paymentId: referenceRegex(reference) });
-  if (!payment) return { verified: false, note: "Not received from Zoho yet." };
-  if (payment.status !== "succeeded") return { verified: false, note: `Zoho reports this payment as ${payment.status || "unknown"}.`, payment };
+  if (!payment) return { verified: false, note: "Payment not received yet." };
+  if (payment.status !== "succeeded") return { verified: false, note: `This payment is reported as ${payment.status || "unknown"}.`, payment };
   if (payment.applicationId && String(payment.applicationId) !== String(application._id)) {
     const other = await Application.findById(payment.applicationId).select("status").lean();
     if (other && !["REJECTED", "CANCELLED"].includes(other.status)) {
@@ -109,9 +109,9 @@ async function checkReference(reference, application) {
   }
   const type = MEMBERSHIP_TYPES[application.membershipType];
   if (type && Math.abs(payment.amount - type.fee) > 0.001) {
-    return { verified: false, note: `Zoho received Rs. ${payment.amount}, but the ${type.label} fee is Rs. ${type.fee}.`, payment };
+    return { verified: false, note: `Received Rs. ${payment.amount}, but the ${type.label} fee is Rs. ${type.fee}.`, payment };
   }
-  return { verified: true, note: `Verified by Zoho: Rs. ${payment.amount}${payment.method ? ` by ${payment.method}` : ""}.`, payment };
+  return { verified: true, note: `Payment verified: Rs. ${payment.amount}${payment.method ? ` by ${payment.method}` : ""}.`, payment };
 }
 
 // "I have completed the payment": links a payment Zoho has already reported for this email
@@ -119,7 +119,7 @@ async function checkReference(reference, application) {
 // when there is none. Returns { verified, note }.
 async function confirmPagePayment(application) {
   const found = await unlinkedPaymentFor(application);
-  if (!found) return { verified: false, note: "Zoho has not reported a payment yet." };
+  if (!found) return { verified: false, note: "No payment has been received yet." };
   const result = await checkReference(found.paymentId, application);
   if (!result.verified) return result;
   await attachPayment(application, found);

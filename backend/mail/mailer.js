@@ -386,7 +386,7 @@ function applicationRows(application, { withApplicant = false } = {}) {
     ["Membership Type", type ? type.label : application.membershipType],
     ["Fee", type ? `Rs. ${type.fee}` : ""],
     ["Date of Application", dottedDate(application.createdAt || new Date())],
-    ...(application.paymentReference ? [["Zoho Payment ID", application.paymentReference]] : []),
+    ...(application.paymentReference ? [["Payment ID",application.paymentReference]] : []),
   ];
 }
 
