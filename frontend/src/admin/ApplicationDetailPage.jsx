@@ -144,7 +144,6 @@ function Approve({ application, onDone, onRegistered }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const paid = !!application.paymentOrderId || !!application.paidOnPage;
-  const unverifiedPage = !!application.paidOnPage && !application.paymentVerified;
 
   async function approve() {
     setBusy(true);
@@ -161,13 +160,11 @@ function Approve({ application, onDone, onRegistered }) {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-slate-600">
-        {unverifiedPage
-          ? `This payment has not been confirmed yet. Check it in your payments dashboard (search for the applicant's email) before approving. When you approve, the applicant becomes a member at once and gets the welcome email with ID card and receipt.`
-          : paid
-          ? `Already paid. On approval they become a member at once and get the welcome email with ID card and receipt.`
-          : `Check the details and documents. When you approve, the applicant is emailed a link to pay. They become a member and get their ID card once the payment is confirmed.`}
-      </p>
+      {!paid && (
+        <p className="text-sm text-slate-600">
+          Check the details and documents. When you approve, the applicant is emailed a link to pay. They become a member and get their ID card once the payment is confirmed.
+        </p>
+      )}
       {error && <Alert>{error}</Alert>}
       {confirming ? (
         <div className="flex gap-2">
