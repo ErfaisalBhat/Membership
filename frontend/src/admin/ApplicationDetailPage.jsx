@@ -527,7 +527,6 @@ export default function ApplicationDetailPage() {
               <div className="divide-y divide-slate-100">
                 {a.status === "PENDING" && (
                   <div className="p-4">
-                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-green-700">Approve</h3>
                     <Approve application={a} onDone={updated} onRegistered={registered} />
                   </div>
                 )}
