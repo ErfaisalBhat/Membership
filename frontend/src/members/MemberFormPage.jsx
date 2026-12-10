@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, api } from "../api/client";
 import { typeInfo, useConfig } from "../api/useConfig";
-import { formatMoney, isoDate, todayISO } from "../shared/format";
+import { isoDate, todayISO } from "../shared/format";
 import { emptyPerson, setIn } from "../shared/formState";
 import { digitsOnly } from "../shared/inputRules";
 import DateInput from "../ui/DateInput";
@@ -176,7 +176,6 @@ export default function MemberFormPage() {
               {config.membershipTypes.map((t) => (
                 <option key={t.key} value={t.key}>
                   {t.label}
-                  {!t.adminOnly && ` — ${formatMoney(t.fee)}${t.validityMonths ? ` / ${t.validityMonths} months` : " / lifetime"}`}
                 </option>
               ))}
             </select>
