@@ -98,7 +98,7 @@ export default function HomePage() {
                     {saving > 0 && <span className="text-[11px] text-slate-400 line-through">{formatMoney(t.regularFee)}</span>}
                     {saving > 0 && (
                       <span className="ml-auto rounded-full bg-emerald-50 px-1.5 py-px text-[9px] font-semibold text-emerald-700">
-                        Save {formatMoney(saving)}
+                        Waiver {formatMoney(saving)}
                       </span>
                     )}
                   </div>
