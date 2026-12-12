@@ -6,6 +6,7 @@ const { REMINDER_DAYS, PENDING_APPLICATION_DAYS } = require("../config/membershi
 const { todayIST, addDays, daysBetween, isoDate } = require("../shared/dates");
 const { sendReminderEmail, trySend } = require("../mail/mailer");
 const { removeStoredFiles } = require("../documents/upload");
+const { accessAllowedFilter } = require("../settings/planAccess");
 
 // Runs every night:
 // 1. Marks memberships whose expiry date has passed as EXPIRED.
@@ -23,8 +24,10 @@ async function runExpiryJob() {
   );
 
   const maxDays = Math.max(...REMINDER_DAYS);
+  // Not members whose access the admin disabled (or whose plan is switched off): they cannot log in to renew.
   const dueSoon = await Member.find({
     status: "ACTIVE",
+    ...accessAllowedFilter(),
     expiryDate: { $gte: today, $lte: addDays(today, maxDays) },
   });
 

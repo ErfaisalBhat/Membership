@@ -18,6 +18,7 @@ const MEMBERSHIP_TYPES = {
   ANNUAL: { label: "Annual Member", shortLabel: "Annual", idPrefix: "AM", fee: 2000, regularFee: 3000, validityMonths: 12 },
   LIFE: { label: "Life Member", shortLabel: "Life", idPrefix: "LM", fee: 4500, regularFee: 5000, validityMonths: null },
   INSTITUTIONAL: { label: "Institutional Member", shortLabel: "Institutional", idPrefix: "IM", fee: 7000, regularFee: 10000, validityMonths: 12 },
+  CONFERENCE: { label: "Conference Member", shortLabel: "Conference", idPrefix: "CM", fee: 500, regularFee: 500, validityMonths: 12 },
   // Temporary: for a fixed term, which the admin can extend.
   HONORARY: { label: "Honorary Member", shortLabel: "Honorary", idPrefix: "HM", fee: 0, regularFee: 0, validityMonths: 12, adminOnly: true },
   // Lifetime: never expires.
@@ -44,7 +45,7 @@ const RENEWAL_WINDOW_DAYS = 60;
 const PENDING_APPLICATION_DAYS = 30;
 
 // Membership types that can fill the join form from Aadhaar through DigiLocker.
-const DIGILOCKER_TYPES = ["ANNUAL", "LIFE"];
+const DIGILOCKER_TYPES = ["ANNUAL", "LIFE", "CONFERENCE"];
 
 // Zoho Payments "payment pages": one page per plan, each with its fee fixed, e.g.
 // ZOHO_PAYMENT_PAGE_ANNUAL=https://... Applicants pay there and enter the Zoho payment ID,

@@ -1,5 +1,6 @@
 const { MEMBERSHIP_TYPES } = require("../config/membership");
 const { todayIST } = require("../shared/dates");
+const { isPlanDisabled } = require("../settings/planAccess");
 
 // The nightly job flips ACTIVE -> EXPIRED; this covers the gap until it runs.
 function effectiveStatus(member) {
@@ -30,6 +31,8 @@ function serializeMember(member) {
   o.documents = documentInfo(o.documents);
   o.status = effectiveStatus(o);
   o.typeLabel = typeLabel(o.membershipType);
+  o.accessDisabled = !!o.accessDisabled;
+  o.planAccessDisabled = isPlanDisabled(o.membershipType); // the whole plan is switched off
   return o;
 }
 
@@ -70,6 +73,8 @@ function serializeRow(m) {
     joinDate: m.joinDate,
     expiryDate: m.expiryDate,
     showInPublicList: m.showInPublicList,
+    accessDisabled: !!m.accessDisabled,
+    planAccessDisabled: isPlanDisabled(m.membershipType),
   };
 }
 

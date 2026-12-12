@@ -12,6 +12,7 @@ const WHO = {
   ANNUAL: "For individuals.",
   LIFE: "For individuals, with a single payment.",
   INSTITUTIONAL: "For universities, colleges and organizations.",
+  CONFERENCE: "For individuals attending conferences.",
 };
 
 // Membership plans. With onSelect they work as radio cards (join page);

@@ -7,6 +7,7 @@ const ZohoPayment = require("../payments/ZohoPayment");
 const { referenceRegex, verifyApplication } = require("../payments/zohoPage");
 const { MEMBERSHIP_TYPES, PAYMENT_PAGES } = require("../config/membership");
 const { currentFees, saveFees } = require("../settings/fees");
+const { planAccessInfo, setPlanEnabled } = require("../settings/planAccess");
 const { requireAdmin } = require("../auth/requireAdmin");
 const { validatePayment } = require("../members/validateMember");
 const { serializeApplication } = require("../members/serialize");
@@ -85,6 +86,24 @@ router.put("/fees", async (req, res) => {
   const result = await saveFees(req.body && req.body.fees, req.admin && req.admin.email);
   if (result.errors) return res.status(400).json({ message: "Please correct the highlighted fees.", errors: result.errors });
   res.json(result);
+});
+
+// ---------- Switching a plan's members off (Conference members) ----------
+
+// GET /api/admin/plan-access -> { plans: [{ key, label, enabled }] }
+router.get("/plan-access", (req, res) => {
+  res.json({ plans: planAccessInfo() });
+});
+
+// PUT /api/admin/plan-access { type, enabled }
+// Off: the plan's members cannot log in or download their ID card, and their card shows
+// "Access disabled" when scanned. On: everything works again. Member records are not changed.
+router.put("/plan-access", async (req, res) => {
+  const { type, enabled } = req.body || {};
+  if (typeof enabled !== "boolean" || !(await setPlanEnabled(type, enabled, req.admin && req.admin.email))) {
+    return res.status(400).json({ message: "This plan cannot be switched on or off." });
+  }
+  res.json({ plans: planAccessInfo() });
 });
 
 // ---------- Secretary's signature on ID cards ----------

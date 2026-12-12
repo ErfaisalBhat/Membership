@@ -51,6 +51,10 @@ const memberSchema = new mongoose.Schema(
     planHistory: { type: [pastPlanSchema], default: [] },
     status: { type: String, enum: STATUSES, default: "ACTIVE", index: true },
     statusReason: { type: String, default: "" },
+    // Access disabled by the admin (Members page or the member's page): cannot log in, download
+    // the ID card or have the card verified. Not a debarment: the status is unchanged. The same
+    // happens to every member of a plan the admin switches off (settings/planAccess.js).
+    accessDisabled: { type: Boolean, default: false, index: true },
 
     // ADMIN = registered by the admin; ONLINE = joined and paid on the website.
     source: { type: String, enum: ["ADMIN", "ONLINE"], default: "ADMIN" },

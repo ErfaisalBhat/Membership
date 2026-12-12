@@ -21,6 +21,7 @@ module.exports = {
     ANNUAL: "Any individual, on payment of the prescribed fee",
     LIFE: "Any individual, on payment of the prescribed fee",
     INSTITUTIONAL: "Any institution, organisation or professional body holding a valid Certificate of Registration or GST",
+    CONFERENCE: "Any individual, on payment of the prescribed fee",
   },
 
   // Terms and conditions: shown on the home page and accepted on the join form.

@@ -12,6 +12,7 @@ const { serializeMember, serializeRow } = require("./serialize");
 const { renewalPeriod } = require("./renewal");
 const { addPayment } = require("../payments/service");
 const { currentSecretarySignature } = require("../settings/secretarySignature");
+const { disabledPlans } = require("../settings/planAccess");
 const Application = require("../join/Application");
 const { generateIdCard } = require("../idcard/idCard");
 const { generateReceipt } = require("../idcard/receipt");
@@ -69,9 +70,19 @@ async function idProblem(membershipId, exceptId = null) {
   return (await idInUse(membershipId, exceptId)) ? ID_TAKEN : "";
 }
 
-// GET /api/members?search=&type=&status=&expiring=30&page=&limit=
+// Members whose access is disabled: one by one (accessDisabled) or their whole plan switched off.
+const accessDisabledFilter = () => ({ $or: [{ accessDisabled: true }, { membershipType: { $in: disabledPlans() } }] });
+
+// The admin list filter, plus ?access=disabled.
+function adminMemberFilter(query) {
+  const filter = buildMemberFilter(query, ADMIN_SEARCH_FIELDS);
+  if (String(query.access || "") === "disabled") filter.$and = [...(filter.$and || []), accessDisabledFilter()];
+  return filter;
+}
+
+// GET /api/members?search=&type=&status=&expiring=30&access=disabled&page=&limit=
 router.get("/", async (req, res) => {
-  const filter = buildMemberFilter(req.query, ADMIN_SEARCH_FIELDS);
+  const filter = adminMemberFilter(req.query);
   const { page, limit, skip } = pagination(req.query);
   const [items, total] = await Promise.all([
     Member.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
@@ -83,17 +94,33 @@ router.get("/", async (req, res) => {
 // GET /api/members/stats
 router.get("/stats", async (req, res) => {
   const count = (query) => Member.countDocuments(buildMemberFilter(query, ADMIN_SEARCH_FIELDS));
-  const [total, active, expired, inactive, expiringSoon] = await Promise.all([
+  const [total, active, expired, inactive, expiringSoon, accessDisabled] = await Promise.all([
     Member.estimatedDocumentCount(),
     count({ status: "ACTIVE" }),
     count({ status: "EXPIRED" }),
     count({ status: "INACTIVE" }),
     count({ expiring: "30" }),
+    Member.countDocuments(accessDisabledFilter()),
   ]);
   const byTypeRaw = await Member.aggregate([{ $group: { _id: "$membershipType", count: { $sum: 1 } } }]);
   const byType = Object.fromEntries(Object.keys(MEMBERSHIP_TYPES).map((k) => [k, 0]));
   for (const t of byTypeRaw) byType[t._id] = t.count;
-  res.json({ total, active, expired, inactive, expiringSoon, byType });
+  res.json({ total, active, expired, inactive, expiringSoon, accessDisabled, byType });
+});
+
+// POST /api/members/access { ids: [...], disabled: true|false }
+// Disables (or enables again) the access of the chosen members: while disabled they cannot log
+// in or download their ID card, and their card shows "Access disabled" when scanned. Their
+// status is not changed (this is not a debarment).
+router.post("/access", async (req, res) => {
+  const { ids, disabled } = req.body || {};
+  if (typeof disabled !== "boolean") return res.status(400).json({ message: "Say whether to disable or enable access." });
+  const list = Array.isArray(ids) ? [...new Set(ids.map(String))] : [];
+  if (!list.length) return res.status(400).json({ message: "Choose at least one member." });
+  if (list.length > 500) return res.status(400).json({ message: "Choose at most 500 members at a time." });
+  if (!list.every((id) => mongoose.isValidObjectId(id))) return res.status(400).json({ message: "Unknown member." });
+  const result = await Member.updateMany({ _id: { $in: list } }, { $set: { accessDisabled: disabled } });
+  res.json({ matched: result.matchedCount, changed: result.modifiedCount });
 });
 
 // POST /api/members  (multipart: data=JSON, photo, signature, idProof)

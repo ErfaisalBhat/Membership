@@ -22,6 +22,7 @@ const { EMAIL_LOG_ONLY } = require("./mail/mailer");
 const { startExpiryJob } = require("./expiry/expiry.job");
 const { loadFees } = require("./settings/fees");
 const { loadSecretarySignature } = require("./settings/secretarySignature");
+const { loadPlanAccess } = require("./settings/planAccess");
 const { driveProblem } = require("./documents/drive");
 
 const app = express();
@@ -118,6 +119,7 @@ connectDB()
   .then(() => require("./members/Member").syncIndexes())
   .then(loadFees) // fees set by the admin replace the ones in config/membership.js
   .then(loadSecretarySignature) // the Secretary's signature for cards of new members
+  .then(loadPlanAccess) // plans the admin has switched off (Conference members)
   .then(() => {
     app.listen(PORT, HOST, () => {
       console.log(`Membership API running on http://localhost:${PORT}`);

@@ -8,7 +8,7 @@ import CodeForm from "../ui/CodeForm";
 import StatusBadge from "../ui/StatusBadge";
 import Icon from "../ui/icons";
 import { Alert, Card, Details, Spinner, buttonClass } from "../ui/form";
-import { useMemberAuth } from "./MemberAuthContext";
+import { loginNotice, useMemberAuth } from "./MemberAuthContext";
 
 const LOGIN_SERVICES = [
   { icon: "id", title: "ID card", text: "Download and print your membership ID card." },
@@ -20,18 +20,20 @@ function LoginView() {
   const { requestCode, verifyCode, debarredNotice, setDebarredNotice } = useMemberAuth();
   const { config } = useConfig();
   const [step, setStep] = useState("email");
-  // A debarred member gets this message instead of a login code.
+  // A debarred member (or one whose plan is switched off) gets this message instead of a login code.
   const verifyOrStop = async (email, code) => {
     try {
       await verifyCode(email, code);
     } catch (err) {
-      if (err.code === "DEBARRED") return setDebarredNotice(err.message);
+      const notice = loginNotice(err.code, err.message);
+      if (notice) return setDebarredNotice(notice);
       throw err;
     }
   };
   const onRequestError = (err) => {
-    if (err.code !== "DEBARRED") return false;
-    setDebarredNotice(err.message);
+    const notice = loginNotice(err.code, err.message);
+    if (!notice) return false;
+    setDebarredNotice(notice);
     return true;
   };
   return (
@@ -67,8 +69,8 @@ function LoginView() {
                   <span className="flex h-11 w-11 items-center justify-center rounded-full bg-red-50 text-red-600 ring-1 ring-red-200">
                     <Icon name="warning" className="h-5 w-5" />
                   </span>
-                  <h1 className="mt-4 text-xl font-semibold text-slate-900">Membership Debarred</h1>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{debarredNotice}</p>
+                  <h1 className="mt-4 text-xl font-semibold text-slate-900">{debarredNotice.title}</h1>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{debarredNotice.message}</p>
                   {(config?.contact?.email || config?.contact?.phone) && (
                     <div className="mt-5 space-y-1.5 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
                       {config.contact.email && (
@@ -89,7 +91,7 @@ function LoginView() {
                     type="button"
                     className={`${buttonClass.secondary} mt-6 w-full`}
                     onClick={() => {
-                      setDebarredNotice("");
+                      setDebarredNotice(null);
                       setStep("email");
                     }}
                   >

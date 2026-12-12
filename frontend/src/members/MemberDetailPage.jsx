@@ -45,6 +45,43 @@ function Collapsible({ title, description, children }) {
   );
 }
 
+// Disable / enable this member's access (log-in, ID card, QR verification). Not a debarment:
+// the status stays as it is.
+function AccessPanel({ member, onDone }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const disable = !member.accessDisabled;
+
+  async function run() {
+    if (!window.confirm(`${disable ? "Disable" : "Enable"} access for ${member.name}?`)) return;
+    setError("");
+    setBusy(true);
+    try {
+      await api("/members/access", { method: "POST", json: { ids: [member._id], disabled: disable } });
+      const res = await api(`/members/${member._id}`);
+      onDone(res.member, disable ? "Access disabled." : "Access enabled.");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      {error && <Alert>{error}</Alert>}
+      <p className="text-sm text-slate-600">
+        {disable
+          ? "The member will not be able to log in or download the ID card, and the card will show “Access disabled” when scanned. The membership status is not changed."
+          : "The member will be able to log in and download the ID card again."}
+      </p>
+      <button type="button" className={`${disable ? buttonClass.danger : buttonClass.primary} w-full`} disabled={busy} onClick={run}>
+        {busy ? "Saving…" : disable ? "Disable access" : "Enable access"}
+      </button>
+    </div>
+  );
+}
+
 // One fact in the strip under the member's name.
 function Fact({ label, children, mono = false }) {
   return (
@@ -214,6 +251,21 @@ export default function MemberDetailPage() {
             {member.status === "INACTIVE" && member.statusReason && (
               <p className="mt-2 text-sm text-slate-700">
                 <span className="font-semibold">Reason debarred:</span> {member.statusReason}
+              </p>
+            )}
+            {member.accessDisabled && (
+              <p className="mt-2 text-sm text-red-700">
+                <span className="font-semibold">Access disabled:</span> this member cannot log in or download the ID card. Enable it again under
+                Administration.
+              </p>
+            )}
+            {!member.accessDisabled && member.planAccessDisabled && (
+              <p className="mt-2 text-sm text-red-700">
+                <span className="font-semibold">Access disabled:</span> all {member.typeLabel}s are switched off, so this member cannot log in or
+                download the ID card.{" "}
+                <Link to="/admin" className="text-brand-700 underline hover:text-brand-800">
+                  Change on the Dashboard
+                </Link>
               </p>
             )}
 
@@ -431,6 +483,14 @@ export default function MemberDetailPage() {
                 description={member.status === "INACTIVE" ? "Make the membership active again" : "Suspend this membership"}
               >
                 <StatusPanel member={member} onDone={updated} />
+              </Collapsible>
+
+              <Collapsible
+                key={`access-${member.accessDisabled}`}
+                title={member.accessDisabled ? "Enable access" : "Disable access"}
+                description={member.accessDisabled ? "Let this member log in and get the ID card again" : "Stop log-in and ID card, without debarring"}
+              >
+                <AccessPanel member={member} onDone={updated} />
               </Collapsible>
             </div>
           </Card>

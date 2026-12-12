@@ -5,6 +5,7 @@ import { useConfig } from "../api/useConfig";
 import { formatDate, formatMoney } from "../shared/format";
 import StatusBadge from "../ui/StatusBadge";
 import { Alert, PageHeader, Spinner } from "../ui/form";
+import PlanAccessPanel from "./PlanAccessPanel";
 
 // One small key-figure card: label and number. The note shows when hovering.
 function Stat({ label, value, note, to }) {
@@ -98,6 +99,7 @@ export default function DashboardPage() {
           value={formatMoney(overview.onlineThisMonth.total)}
           note={`${overview.onlineThisMonth.count} payment${overview.onlineThisMonth.count === 1 ? "" : "s"}`}
         />
+        <PlanAccessPanel />
       </section>
 
       <div className="grid gap-3 lg:grid-cols-2">

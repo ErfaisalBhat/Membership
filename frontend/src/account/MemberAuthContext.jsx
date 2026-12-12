@@ -4,6 +4,11 @@ import { api, memberTokenStore } from "../api/client";
 // Remembers the logged-in member (their own account, not the admin).
 const MemberAuthContext = createContext(null);
 
+// Why the server refused the member: debarred, or their plan was switched off by the admin
+// (e.g. Conference members). { title, message } for the login page, or null for other errors.
+const NOTICE_TITLES = { DEBARRED: "Membership Debarred", ACCESS_DISABLED: "Access Disabled" };
+export const loginNotice = (code, message) => (NOTICE_TITLES[code] ? { title: NOTICE_TITLES[code], message } : null);
+
 export function MemberAuthProvider({ children }) {
   // status: "checking" | "in" | "out"
   const [status, setStatus] = useState(() => (memberTokenStore.get() ? "checking" : "out"));
@@ -11,7 +16,7 @@ export function MemberAuthProvider({ children }) {
   // Just logged in with an email that holds several plans: the page asks which one to open.
   const [choosingPlan, setChoosingPlan] = useState(false);
   // Why the member cannot log in (e.g. their membership was debarred), shown on the login page.
-  const [debarredNotice, setDebarredNotice] = useState("");
+  const [debarredNotice, setDebarredNotice] = useState(null); // see loginNotice
 
   useEffect(() => {
     if (status !== "checking") return;
@@ -22,14 +27,16 @@ export function MemberAuthProvider({ children }) {
       })
       .catch((e) => {
         memberTokenStore.clear();
-        if (e.code === "DEBARRED") setDebarredNotice(e.message);
+        const notice = loginNotice(e.code, e.message);
+        if (notice) setDebarredNotice(notice);
         setStatus("out");
       });
   }, [status]);
 
   useEffect(() => {
     const end = (e) => {
-      if (e.detail?.code === "DEBARRED") setDebarredNotice(e.detail.message);
+      const notice = loginNotice(e.detail?.code, e.detail?.message);
+      if (notice) setDebarredNotice(notice);
       setAccount(null);
       setStatus("out");
     };

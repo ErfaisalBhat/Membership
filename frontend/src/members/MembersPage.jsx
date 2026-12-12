@@ -7,7 +7,7 @@ import StatusBadge from "../ui/StatusBadge";
 import Pagination from "../ui/Pagination";
 import { Alert, EmptyState, PageHeader, Spinner, inputClass } from "../ui/form";
 
-const FILTER_KEYS = ["search", "type", "status", "expiring"];
+const FILTER_KEYS = ["search", "type", "status", "expiring", "access"];
 const PAGE_SIZES = [25, 50, 100]; // the server allows at most 100
 const DEFAULT_PAGE_SIZE = 50;
 
@@ -65,14 +65,16 @@ export default function MembersPage() {
 
   const status = params.get("status") || "";
   const expiring = params.get("expiring") === "30";
+  const accessOff = params.get("access") === "disabled";
   const hasFilters = FILTER_KEYS.some((k) => params.get(k));
 
   const tabs = [
-    { label: "All", count: stats?.total, active: !status && !expiring, set: { status: "", expiring: "" } },
-    { label: "Active", count: stats?.active, active: status === "ACTIVE", set: { status: "ACTIVE", expiring: "" } },
-    { label: "Expired", count: stats?.expired, active: status === "EXPIRED", set: { status: "EXPIRED", expiring: "" } },
-    { label: "Debarred", count: stats?.inactive, active: status === "INACTIVE", set: { status: "INACTIVE", expiring: "" } },
-    { label: "Expiring in 30 days", count: stats?.expiringSoon, active: expiring, set: { expiring: "30", status: "" } },
+    { label: "All", count: stats?.total, active: !status && !expiring && !accessOff, set: { status: "", expiring: "", access: "" } },
+    { label: "Active", count: stats?.active, active: status === "ACTIVE", set: { status: "ACTIVE", expiring: "", access: "" } },
+    { label: "Expired", count: stats?.expired, active: status === "EXPIRED", set: { status: "EXPIRED", expiring: "", access: "" } },
+    { label: "Debarred", count: stats?.inactive, active: status === "INACTIVE", set: { status: "INACTIVE", expiring: "", access: "" } },
+    { label: "Expiring in 30 days", count: stats?.expiringSoon, active: expiring, set: { expiring: "30", status: "", access: "" } },
+    { label: "Access disabled", count: stats?.accessDisabled, active: accessOff, set: { access: "disabled", status: "", expiring: "" } },
   ];
 
   return (
@@ -175,6 +177,11 @@ export default function MembersPage() {
                       </td>
                       <td className="px-3 py-1.5">
                         <StatusBadge status={m.status} />
+                        {(m.accessDisabled || m.planAccessDisabled) && (
+                          <div className="mt-0.5 text-[11px] font-medium text-red-700">
+                            Access disabled{!m.accessDisabled && " (plan)"}
+                          </div>
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-3 py-1.5 tabular-nums">{formatDate(m.joinDate)}</td>
                       <td className="whitespace-nowrap px-3 py-1.5 tabular-nums">{m.expiryDate ? formatDate(m.expiryDate) : "Lifetime"}</td>

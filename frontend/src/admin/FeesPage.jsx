@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { ApiError, api } from "../api/client";
 import { reloadConfig } from "../api/useConfig";
 import { formatMoney } from "../shared/format";

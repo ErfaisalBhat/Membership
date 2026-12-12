@@ -23,6 +23,7 @@ const { buildMemberFilter, pagination } = require("../members/query");
 const { serializePublicRow, effectiveStatus, typeLabel } = require("../members/serialize");
 const { sendStoredFile } = require("../documents/upload");
 const visitors = require("./visitors");
+const { isPlanDisabled, disabledPlans, accessBlocked } = require("../settings/planAccess");
 
 const router = express.Router();
 
@@ -56,11 +57,17 @@ router.get("/config", (req, res) => {
 
 // GET /api/public/members?search=&type=&status=&page=
 // Listed members only, never with contact details. Debarred members are left out (they come
-// back when reinstated).
+// back when reinstated), and so are members whose access the admin has disabled (one by one or
+// their whole plan).
 router.get("/members", async (req, res) => {
   const filter = { ...buildMemberFilter(req.query, ["name", "membershipId"]), showInPublicList: true };
   if (filter.status === "INACTIVE") return res.json({ items: [], total: 0, page: 1, pages: 1 });
   if (!filter.status) filter.status = { $ne: "INACTIVE" };
+  if (typeof filter.membershipType === "string" && isPlanDisabled(filter.membershipType)) {
+    return res.json({ items: [], total: 0, page: 1, pages: 1 });
+  }
+  if (!filter.membershipType) filter.membershipType = { $nin: disabledPlans() };
+  filter.accessDisabled = { $ne: true };
   const { page, limit, skip } = pagination(req.query, 50);
   const [items, total] = await Promise.all([
     Member.find(filter)
@@ -108,7 +115,8 @@ router.get("/verify/:token", async (req, res) => {
     membershipId: m.membershipId,
     membershipType: m.membershipType,
     typeLabel: typeLabel(m.membershipType),
-    status: effectiveStatus(m),
+    // Access disabled by the admin (this member, or their whole plan): the card no longer counts as valid.
+    status: accessBlocked(m) && m.status !== "INACTIVE" ? "DISABLED" : effectiveStatus(m),
     joinDate: m.joinDate,
     expiryDate: m.expiryDate,
     hasPhoto: !!(m.documents && m.documents.photo && m.documents.photo.filename),
