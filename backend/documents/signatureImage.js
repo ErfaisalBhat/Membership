@@ -20,6 +20,11 @@ const KEEP_BELOW = 70; // this much darker than the paper or more = ink, fully k
 const CLEAR_ABOVE = 25; // within this much of the paper = background, fully removed
 const MIN_PAPER = 150; // a "paper" darker than this means there is no light background
 const TILE = 48; // px; the paper's brightness is measured per tile of this size
+// A small file can hold a huge image (a "decompression bomb"): one of 16,000 x 16,000 pixels
+// takes about 1 GB of memory to open. Anything over 50 million pixels (far above a phone
+// photo, about 12-50 million) is refused instead of opened.
+const MAX_PIXELS = 50_000_000;
+const open = (input) => sharp(input, { limitInputPixels: MAX_PIXELS });
 
 // The 90th-percentile brightness of the visible pixels in a list of histograms, or -1 if none.
 function percentile90(histogram, visible) {
@@ -79,7 +84,7 @@ function localPaper(lum, alpha, width, height, fallback) {
 async function removeSignatureBackground(input) {
   if (!sharp) return null;
   try {
-    const { data, info } = await sharp(input)
+    const { data, info } = await open(input)
       .rotate()
       .resize({ width: MAX_WIDTH, withoutEnlargement: true })
       .ensureAlpha()
@@ -106,7 +111,7 @@ async function removeSignatureBackground(input) {
     const overall = percentile90(histogram, visible);
     // No light background (e.g. a PNG that is already transparent, with only ink visible):
     // nothing to remove.
-    if (overall < MIN_PAPER) return await sharp(input).rotate().png().toBuffer();
+    if (overall < MIN_PAPER) return await open(input).rotate().png().toBuffer();
     const paper = localPaper(lum, alpha, info.width, info.height, overall);
 
     for (let i = 0; i < n; i++) {
@@ -127,4 +132,16 @@ async function removeSignatureBackground(input) {
   }
 }
 
-module.exports = { removeSignatureBackground, hasSharp: () => !!sharp };
+// True when an uploaded image has more pixels than MAX_PIXELS (only its header is read, so this
+// is quick and safe). Such an image would use too much memory when drawn on the ID card.
+async function tooManyPixels(buffer) {
+  if (!sharp) return false;
+  try {
+    const { width = 0, height = 0 } = await sharp(buffer, { limitInputPixels: false }).metadata();
+    return width * height > MAX_PIXELS;
+  } catch {
+    return false; // unreadable: the other checks decide
+  }
+}
+
+module.exports = { removeSignatureBackground, tooManyPixels, hasSharp: () => !!sharp };

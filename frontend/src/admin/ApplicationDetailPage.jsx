@@ -260,6 +260,27 @@ export default function ApplicationDetailPage() {
       .catch((e) => setError(e.message));
   }, [id]);
 
+  // "Check with Zoho": ask the gateway again about a payment not marked paid (e.g. the money was
+  // taken but the site could not confirm it). Paid: the application goes for review as usual.
+  const [checking, setChecking] = useState("");
+  async function checkPayment(order) {
+    setError("");
+    setFlash("");
+    setChecking(order._id);
+    try {
+      const res = await api(`/admin/payments/${order._id}/check`, { method: "POST" });
+      setData(await api(`/admin/applications/${id}`));
+      const status = res.order?.status;
+      if (status === "PAID") setFlash("Payment confirmed by Zoho.");
+      else if (status === "FAILED") setError(res.order.failureReason || "Zoho reports this payment as not completed.");
+      else setError(res.order?.failureReason || "Zoho has not confirmed a payment for this yet.");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setChecking("");
+    }
+  }
+
   // The document shown in the pop-up viewer ({ path, title }), or null.
   const [viewing, setViewing] = useState(null);
   const closeViewer = useCallback(() => setViewing(null), []);
@@ -272,6 +293,9 @@ export default function ApplicationDetailPage() {
   const af = a.affiliation || {};
   const isInstitution = a.membershipType === "INSTITUTIONAL";
   const docsGone = a.status === "CANCELLED" || a.status === "REJECTED";
+  // "Check with Zoho" only while the application is open and no payment is linked to it yet
+  // (otherwise the same money would be linked twice).
+  const canCheckPayments = ["UNPAID", "PENDING", "APPROVED"].includes(a.status) && !a.paymentOrderId && !a.paidOnPage && !a.paymentReference;
   const openDoc = (key) =>
     setViewing({
       path: `/admin/applications/${id}/files/${key}`,
@@ -512,7 +536,19 @@ export default function ApplicationDetailPage() {
                         <p className="text-xs text-slate-500">{formatDate(o.createdAt)}</p>
                         {o.failureReason && <p className="mt-0.5 text-xs text-slate-500">{o.failureReason}</p>}
                       </div>
-                      <StatusBadge status={o.status} />
+                      <div className="flex shrink-0 flex-col items-end gap-1.5">
+                        <StatusBadge status={o.status} />
+                        {o.status !== "PAID" && o.provider !== "test" && canCheckPayments && (
+                          <button
+                            type="button"
+                            className="text-xs font-medium text-brand-700 underline hover:text-brand-800 disabled:opacity-60"
+                            disabled={!!checking}
+                            onClick={() => checkPayment(o)}
+                          >
+                            {checking === o._id ? "Checking…" : "Check with Zoho"}
+                          </button>
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ul>

@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const { ORG_NAME } = require("../../config/membership");
+const { coversFee } = require("../amounts");
 
 // Zoho Payments (India): https://www.zoho.com/in/payments/api/v1/
 //
@@ -73,7 +74,8 @@ function mapPayment(order, payment) {
   }
   const method = (payment.payment_method && payment.payment_method.type) || "";
   if (payment.status === "succeeded") {
-    if (order && Math.abs(Number(payment.amount) - Number(order.amount)) > 0.001) {
+    // The amount may include Zoho's convenience fee on top of the order amount (see amounts.js).
+    if (order && !coversFee(payment.amount, order.amount)) {
       throw new Error(`Payment ${payment.payment_id} amount ${payment.amount} does not match the order amount ${order.amount}.`);
     }
     return { status: "PAID", paymentId: payment.payment_id, method };

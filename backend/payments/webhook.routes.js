@@ -3,6 +3,7 @@ const PaymentOrder = require("./PaymentOrder");
 const { providerByName } = require("./provider");
 const { activateOrder, failOrder } = require("./service");
 const { recordWebhookPayment } = require("./zohoPage");
+const { coversFee } = require("./amounts");
 
 // POST /api/payments/webhook/:provider  (e.g. /api/payments/webhook/zoho)
 //
@@ -27,12 +28,17 @@ router.post("/:provider", express.raw({ type: "*/*", limit: "1mb" }), async (req
   if (!event) return;
 
   try {
-    // Zoho payment page payments: kept so the payment ID applicants enter can be checked.
-    if (event.zohoPayment) await recordWebhookPayment(event.zohoPayment, { liveMode: event.liveMode });
-    if (!event.sessionId) return;
-    const order = await PaymentOrder.findOne({ provider: provider.name, providerSessionId: event.sessionId });
-    if (!order) return; // e.g. a payment page payment (no order on this site)
-    if (event.status === "PAID" && event.amount !== undefined && Math.abs(event.amount - order.amount) > 0.001) {
+    // A payment made in this site's checkout belongs to one of its orders (by payment session).
+    const order = event.sessionId ? await PaymentOrder.findOne({ provider: provider.name, providerSessionId: event.sessionId }) : null;
+    // Otherwise it was made on a Zoho payment page: kept and matched to an application by email.
+    // (Not for checkout payments: their order links them to the application, and matching them
+    // by email as well would attach the same payment twice.)
+    if (!order) {
+      if (event.zohoPayment) await recordWebhookPayment(event.zohoPayment, { liveMode: event.liveMode });
+      return;
+    }
+    // The amount may include Zoho's convenience fee on top of the order amount (see amounts.js).
+    if (event.status === "PAID" && event.amount !== undefined && !coversFee(event.amount, order.amount)) {
       return console.error(`[WEBHOOK ${provider.name}] ${order.orderNo}: paid ${event.amount}, expected ${order.amount}. Not activated.`);
     }
     if (event.status === "PAID") await activateOrder(order._id, event);

@@ -46,24 +46,28 @@ async function checkCode(email, purpose, code) {
   const clean = String(code || "").replace(/\D/g, "");
   if (clean.length !== 6) throw new OtpError("Enter the 6-digit code from the email.");
 
-  const record = await EmailCode.findOne({ email, purpose, used: false }).sort({ createdAt: -1 });
-  if (!record || record.expiresAt < new Date()) {
+  const latest = await EmailCode.findOne({ email, purpose, used: false }).sort({ createdAt: -1 }).lean();
+  if (!latest || latest.expiresAt < new Date()) {
     throw new OtpError("This code has expired. Please ask for a new code.");
   }
-  if (record.attempts >= MAX_ATTEMPTS) {
-    throw new OtpError("Too many wrong attempts. Please ask for a new code.");
-  }
+  // The attempt is counted before the code is compared, in one step in the database, so many
+  // guesses sent at the same moment cannot all slip in before the count reaches the limit.
+  const record = await EmailCode.findOneAndUpdate(
+    { _id: latest._id, used: false, attempts: { $lt: MAX_ATTEMPTS } },
+    { $inc: { attempts: 1 } },
+    { returnDocument: "after" }
+  );
+  if (!record) throw new OtpError("Too many wrong attempts. Please ask for a new code.");
 
   const expected = Buffer.from(record.codeHash, "hex");
   const given = Buffer.from(hashCode(email, purpose, clean), "hex");
   if (!crypto.timingSafeEqual(expected, given)) {
-    record.attempts += 1;
-    await record.save();
     const left = MAX_ATTEMPTS - record.attempts;
     throw new OtpError(left > 0 ? `Incorrect code. ${left} attempt(s) left.` : "Too many wrong attempts. Please ask for a new code.");
   }
-  record.used = true;
-  await record.save();
+  // Each code works once: marked used in one step too, so it cannot open two sessions.
+  const used = await EmailCode.updateOne({ _id: record._id, used: false }, { $set: { used: true } });
+  if (!used.modifiedCount) throw new OtpError("This code has already been used. Please ask for a new code.");
 }
 
 module.exports = { createCode, checkCode, OtpError, CODE_MINUTES };

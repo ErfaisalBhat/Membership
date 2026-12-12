@@ -83,8 +83,10 @@ router.post("/change-password", requireAdmin, async (req, res) => {
     return res.status(400).json({ message: "New password must be at least 8 characters." });
   }
   req.admin.passwordHash = await bcrypt.hash(newPassword, 12);
+  // Every other device is logged out: someone who knew the old password loses access now.
+  req.admin.sessions = req.admin.sessions.filter((s) => s.tokenHash === req.adminSession.tokenHash);
   await req.admin.save();
-  res.json({ message: "Password changed." });
+  res.json({ message: "Password changed. Other devices have been logged out." });
 });
 
 module.exports = router;

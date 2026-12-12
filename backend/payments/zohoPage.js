@@ -1,6 +1,7 @@
 const ZohoPayment = require("./ZohoPayment");
 const Application = require("../join/Application");
 const { MEMBERSHIP_TYPES } = require("../config/membership");
+const { coversFee } = require("./amounts");
 const { sendApplicationReceivedEmail, sendNewApplicationAdminEmail, trySend } = require("../mail/mailer");
 
 // Payments made on the Zoho payment pages (one page per plan, fee fixed).
@@ -67,9 +68,10 @@ async function attachPayment(application, payment) {
   }
 }
 
+// The fee, possibly with Zoho's convenience fee on top (see amounts.js).
 function feeMatches(application, amount) {
   const type = MEMBERSHIP_TYPES[application.membershipType];
-  return !!type && Math.abs(Number(amount) - type.fee) <= 0.001;
+  return !!type && coversFee(amount, type.fee);
 }
 
 // A payment Zoho reported for this applicant's email that is not linked to anything yet
@@ -108,7 +110,7 @@ async function checkReference(reference, application) {
     }
   }
   const type = MEMBERSHIP_TYPES[application.membershipType];
-  if (type && Math.abs(payment.amount - type.fee) > 0.001) {
+  if (type && !coversFee(payment.amount, type.fee)) {
     return { verified: false, note: `Received Rs. ${payment.amount}, but the ${type.label} fee is Rs. ${type.fee}.`, payment };
   }
   return { verified: true, note: `Payment verified: Rs. ${payment.amount}${payment.method ? ` by ${payment.method}` : ""}.`, payment };

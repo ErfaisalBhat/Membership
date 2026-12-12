@@ -392,7 +392,7 @@ router.post("/application/checkout", joinWriteLimiter, requireJoin, async (req, 
 });
 
 // POST /api/join/orders/:id/confirm { result } — the browser checkout finished.
-router.post("/orders/:id/confirm", requireJoin, async (req, res) => {
+router.post("/orders/:id/confirm", joinWriteLimiter, requireJoin, async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Payment not found." });
   const order = await PaymentOrder.findOne({ _id: req.params.id, purpose: "NEW" });
   if (!order || order.email !== req.joinEmail) return res.status(404).json({ message: "Payment not found." });

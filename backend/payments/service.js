@@ -84,6 +84,18 @@ async function startCheckout({ purpose, application = null, member = null, appli
   const provider = activeProvider();
 
   const person = application || member || applicant;
+  // Earlier attempts for the same thing that were never finished are closed as failed, so the
+  // admin sees one line per real attempt. (A late payment on one of them is still accepted:
+  // activateOrder takes FAILED orders too.)
+  const sameThing = application
+    ? { applicationId: application._id }
+    : member
+      ? { memberId: member._id }
+      : { email: person.email, applicationId: null, memberId: null };
+  await PaymentOrder.updateMany(
+    { ...sameThing, purpose, status: "CREATED", failureReason: "" },
+    { $set: { status: "FAILED", failureReason: "Not completed: a new payment was started." } }
+  );
   const order = await PaymentOrder.create({
     orderNo: await nextOrderNo(),
     purpose,
@@ -228,6 +240,18 @@ async function activateOrder(orderId, { paymentId = "", method = "" } = {}) {
   }
 }
 
+// Payments started more than OPEN_MINUTES ago and never finished (window closed, or timed out:
+// a Zoho payment session lasts 15 minutes) are marked failed. A payment that still arrives
+// later is accepted (activateOrder takes FAILED orders). Orders with a note for the admin
+// ("needs attention") are left alone.
+const OPEN_MINUTES = 20;
+function closeUnfinishedOrders() {
+  return PaymentOrder.updateMany(
+    { status: "CREATED", failureReason: "", createdAt: { $lt: new Date(Date.now() - OPEN_MINUTES * 60 * 1000) } },
+    { $set: { status: "FAILED", failureReason: "Not completed: the payment window was closed or timed out." } }
+  );
+}
+
 // The paid, not yet used payment of an applicant (pay-first flow), if any.
 function unusedPaidOrder(email) {
   return PaymentOrder.findOne({ email, purpose: "NEW", status: "PAID", memberId: null }).sort({ paidAt: -1 });
@@ -331,6 +355,7 @@ module.exports = {
   createMemberFromApplication,
   registerPaidApplication,
   unusedPaidOrder,
+  closeUnfinishedOrders,
   startCheckout,
   activateOrder,
   failOrder,

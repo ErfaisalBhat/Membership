@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const multer = require("multer");
-const { removeSignatureBackground, hasSharp } = require("./signatureImage");
+const { removeSignatureBackground, tooManyPixels, hasSharp } = require("./signatureImage");
 const drive = require("./drive");
 
 // Uploaded documents (photo, signature, ID proof, the Secretary's signature).
@@ -85,6 +85,9 @@ async function checkFileContents(files) {
     const buf = file.buffer || Buffer.alloc(0);
     if (!expected || !expected.every((b, i) => buf[i] === b)) {
       errors[`documents.${key}`] = `${DOCUMENT_FIELDS[key].label} is not a valid ${file.mimetype.split("/")[1].toUpperCase()} file.`;
+    } else if (IMAGE.includes(file.mimetype) && (await tooManyPixels(buf))) {
+      // A small file holding a gigantic image ("decompression bomb"), see signatureImage.js.
+      errors[`documents.${key}`] = `${DOCUMENT_FIELDS[key].label} is too large in pixels. Please upload a smaller image.`;
     }
   }
   if (files.signature && !files.signature.filename && !errors["documents.signature"]) await cleanSignature(files.signature);

@@ -5,6 +5,7 @@ const Member = require("../members/Member");
 const PaymentOrder = require("../payments/PaymentOrder");
 const ZohoPayment = require("../payments/ZohoPayment");
 const { referenceRegex, verifyApplication } = require("../payments/zohoPage");
+const { coversFee } = require("../payments/amounts");
 const { MEMBERSHIP_TYPES, PAYMENT_PAGES } = require("../config/membership");
 const { currentFees, saveFees } = require("../settings/fees");
 const { planAccessInfo, setPlanEnabled } = require("../settings/planAccess");
@@ -22,7 +23,13 @@ const {
 } = require("../settings/secretarySignature");
 const { sendCardEmail, sendApplicationApprovedEmail, sendApplicationRejectedEmail, trySend } = require("../mail/mailer");
 const { providerByName, paymentsProblem, activeProvider } = require("../payments/provider");
-const { createMemberFromApplication, registerPaidApplication, confirmFromBrowser, serializeOrder } = require("../payments/service");
+const {
+  createMemberFromApplication,
+  registerPaidApplication,
+  confirmFromBrowser,
+  serializeOrder,
+  closeUnfinishedOrders,
+} = require("../payments/service");
 
 // Admin pages for online sign-ups and payments. Mounted at /api/admin.
 
@@ -248,9 +255,11 @@ router.post("/applications/:id/approve", async (req, res) => {
     application.reviewedAt = new Date();
     application.reviewNote = "";
     // The amount Zoho actually received (the fee may have changed since); else the current fee.
+    // A payment that is the fee plus Zoho's convenience fee is recorded as the fee.
     const zoho = application.paymentReference ? await ZohoPayment.findOne({ paymentId: referenceRegex(application.paymentReference) }).lean() : null;
+    const fee = MEMBERSHIP_TYPES[application.membershipType].fee;
     const { member, entry } = await createMemberFromApplication(application, {
-      amount: zoho && zoho.amount > 0 ? zoho.amount : MEMBERSHIP_TYPES[application.membershipType].fee,
+      amount: zoho && zoho.amount > 0 && !coversFee(zoho.amount, fee) ? zoho.amount : fee,
       mode: "Online",
       reference: application.paymentReference ? String(application.paymentReference).slice(0, 100) : "Online payment page",
       date: todayIST(),
@@ -346,6 +355,8 @@ function paymentFilter(query) {
   const filter = { ...searchFilter(query, ["name", "email", "orderNo", "providerPaymentId", "receiptNo"]) };
   const status = one(query.status);
   if (["CREATED", "PAID", "FAILED"].includes(status)) filter.status = status;
+  // ?final=1: only payments that ended (paid or failed), e.g. the Dashboard's recent list.
+  else if (one(query.final) === "1") filter.status = { $in: ["PAID", "FAILED"] };
   const purpose = one(query.purpose);
   if (["NEW", "RENEWAL"].includes(purpose)) filter.purpose = purpose;
   if (one(query.attention) === "1") {
@@ -357,6 +368,7 @@ function paymentFilter(query) {
 
 // GET /api/admin/payments/export.csv  (same filters as the list)
 router.get("/payments/export.csv", async (req, res) => {
+  await closeUnfinishedOrders();
   const orders = await PaymentOrder.find(paymentFilter(req.query)).sort({ createdAt: -1 }).lean();
   const members = await Member.find({ _id: { $in: orders.map((o) => o.memberId).filter(Boolean) } }).select("membershipId").lean();
   const membershipIds = new Map(members.map((m) => [String(m._id), m.membershipId]));
@@ -392,6 +404,7 @@ router.get("/payments/export.csv", async (req, res) => {
 
 // GET /api/admin/payments?status=&purpose=&search=&attention=1&page=
 router.get("/payments", async (req, res) => {
+  await closeUnfinishedOrders(); // attempts left open for over 20 minutes show as failed
   const filter = paymentFilter(req.query);
   const { page, limit, skip } = pagination(req.query);
   const [items, total] = await Promise.all([

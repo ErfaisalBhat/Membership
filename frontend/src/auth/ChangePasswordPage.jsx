@@ -22,7 +22,7 @@ export default function ChangePasswordPage() {
         json: { currentPassword: form.currentPassword, newPassword: form.newPassword },
       });
       setForm({ currentPassword: "", newPassword: "", confirm: "" });
-      setMessage({ kind: "success", text: "Password changed." });
+      setMessage({ kind: "success", text: "Password changed. Other devices have been logged out." });
     } catch (err) {
       setMessage({ kind: "error", text: err.message });
     } finally {

@@ -95,6 +95,16 @@ router.post("/verify", loginLimiter, async (req, res) => {
 
 router.use(requireMember);
 
+// Starting and checking payments asks Zoho each time: generous for a real member, but stops
+// one login from flooding Zoho with requests.
+const paymentLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many requests. Please try again in 15 minutes." },
+});
+
 // GET /api/account/me
 router.get("/me", async (req, res) => {
   res.json(await accountResponse(req.member));
@@ -153,14 +163,14 @@ router.get("/photo", async (req, res) => {
 });
 
 // POST /api/account/renew/checkout — start an online renewal payment.
-router.post("/renew/checkout", async (req, res) => {
+router.post("/renew/checkout", paymentLimiter, async (req, res) => {
   const info = renewalInfo(req.member);
   if (!info.canRenew) return res.status(400).json({ message: info.reason });
   res.json({ checkout: await startCheckout({ purpose: "RENEWAL", member: req.member }) });
 });
 
 // POST /api/account/orders/:id/confirm { result }
-router.post("/orders/:id/confirm", async (req, res) => {
+router.post("/orders/:id/confirm", paymentLimiter, async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Payment not found." });
   const order = await PaymentOrder.findOne({ _id: req.params.id, memberId: req.member._id, purpose: "RENEWAL" });
   if (!order) return res.status(404).json({ message: "Payment not found." });
