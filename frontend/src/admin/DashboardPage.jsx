@@ -63,7 +63,7 @@ export default function DashboardPage() {
     Promise.all([
       api("/members/stats"),
       api("/admin/overview"),
-      api("/admin/payments?limit=5&final=1"), // paid or failed only, not payments still open
+      api("/admin/payments?limit=5&status=PAID"), // successful payments only
       api("/admin/applications?status=PENDING&limit=5"),
     ])
       .then(([s, o, p, a]) => {
