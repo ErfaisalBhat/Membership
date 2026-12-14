@@ -64,6 +64,7 @@ function Result({ result, token }) {
         <p className="text-xs opacity-75">Checked on {formatDate(new Date().toISOString())}</p>
       </div>
 
+      {result.status !== "DISABLED" && (
       <div className="flex gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
         {result.hasPhoto && (
           <img
@@ -91,6 +92,7 @@ function Result({ result, token }) {
           </div>
         </dl>
       </div>
+      )}
     </div>
   );
 }

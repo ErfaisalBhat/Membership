@@ -96,9 +96,10 @@ router.get("/verify/:token", async (req, res) => {
   const m = await Member.findOne({ verifyToken: req.params.token }).lean();
   if (!m) {
     // The card of a plan that was changed (upgrade / downgrade): no longer valid.
-    const old = await Member.findOne({ "planHistory.verifyToken": req.params.token }, "name planHistory").lean();
+    const old = await Member.findOne({ "planHistory.verifyToken": req.params.token }, "name planHistory membershipType accessDisabled").lean();
     const plan = old && old.planHistory.find((p) => p.verifyToken === req.params.token);
     if (!plan) return res.status(404).json({ message: "No membership found for this card." });
+    if (accessBlocked(old) || isPlanDisabled(plan.membershipType)) return res.json({ status: "DISABLED" });
     return res.json({
       name: old.name,
       membershipId: plan.membershipId,
@@ -110,13 +111,15 @@ router.get("/verify/:token", async (req, res) => {
       hasPhoto: false,
     });
   }
+  // Access disabled by the admin (this member, or their whole plan, e.g. Conference): the card no
+  // longer counts as valid and none of the member's details are shown.
+  if (accessBlocked(m)) return res.json({ status: "DISABLED" });
   res.json({
     name: m.name,
     membershipId: m.membershipId,
     membershipType: m.membershipType,
     typeLabel: typeLabel(m.membershipType),
-    // Access disabled by the admin (this member, or their whole plan): the card no longer counts as valid.
-    status: accessBlocked(m) && m.status !== "INACTIVE" ? "DISABLED" : effectiveStatus(m),
+    status: effectiveStatus(m),
     joinDate: m.joinDate,
     expiryDate: m.expiryDate,
     hasPhoto: !!(m.documents && m.documents.photo && m.documents.photo.filename),
@@ -126,8 +129,9 @@ router.get("/verify/:token", async (req, res) => {
 // GET /api/public/verify/:token/photo — lets the person checking compare the face on the card
 router.get("/verify/:token/photo", async (req, res) => {
   if (!validToken(req.params.token)) return res.status(404).end();
-  const m = await Member.findOne({ verifyToken: req.params.token }).select("documents.photo").lean();
-  const photo = m && m.documents && m.documents.photo;
+  const m = await Member.findOne({ verifyToken: req.params.token }).select("documents.photo membershipType accessDisabled").lean();
+  if (!m || accessBlocked(m)) return res.status(404).end();
+  const photo = m.documents && m.documents.photo;
   if (!photo || !photo.filename) return res.status(404).end();
   await sendStoredFile(res, photo, { cacheControl: "private, max-age=300" });
 });
