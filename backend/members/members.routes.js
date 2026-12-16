@@ -8,8 +8,11 @@ const { validateMember, validatePayment } = require("./validateMember");
 const { idInUse, nextMembershipId, normalizeMembershipId, membershipIdProblem } = require("./membershipId");
 const { computeExpiry, todayIST } = require("../shared/dates");
 const { buildMemberFilter, pagination } = require("./query");
-const { serializeMember, serializeRow } = require("./serialize");
+const { serializeMember, serializeRow, effectiveStatus } = require("./serialize");
+const { displayDate } = require("../shared/dates");
+const { sendCsv } = require("../shared/csv");
 const { renewalPeriod } = require("./renewal");
+const { rekycDueFilter, rekycDueOn, lastKycDate } = require("./rekyc");
 const { addPayment } = require("../payments/service");
 const { currentSecretarySignature } = require("../settings/secretarySignature");
 const Application = require("../join/Application");
@@ -72,10 +75,11 @@ async function idProblem(membershipId, exceptId = null) {
 // Members whose access the admin disabled.
 const accessDisabledFilter = () => ({ accessDisabled: true });
 
-// The admin list filter, plus ?access=disabled.
+// The admin list filter, plus ?access=disabled and ?rekyc=due.
 function adminMemberFilter(query) {
   const filter = buildMemberFilter(query, ADMIN_SEARCH_FIELDS);
   if (String(query.access || "") === "disabled") filter.$and = [...(filter.$and || []), accessDisabledFilter()];
+  if (String(query.rekyc || "") === "due") filter.$and = [...(filter.$and || []), rekycDueFilter()];
   return filter;
 }
 
@@ -90,21 +94,58 @@ router.get("/", async (req, res) => {
   res.json({ items: items.map(serializeRow), total, page, pages: Math.max(1, Math.ceil(total / limit)) });
 });
 
+// GET /api/members/export.csv?search=&type=&status=&expiring=30&access=disabled
+// Every member matching the list's filters, with all their details (not the uploaded files).
+router.get("/export.csv", async (req, res) => {
+  const members = await Member.find(adminMemberFilter(req.query)).sort({ createdAt: -1 }).lean();
+  const STATUS = { ACTIVE: "Active", EXPIRED: "Expired", INACTIVE: "Debarred" };
+  const header = [
+    "Membership ID", "Previous Membership IDs", "Name", "Contact Person", "Membership Type", "Status", "Status Reason",
+    "Access Disabled", "Date of Membership", "Current Plan Since", "Valid Till", "Joined", "Email", "WhatsApp", "Gender",
+    "Date of Birth", "Father's Name", "Mother's Name", "Address Line 1", "Address Line 2", "City", "State", "Pincode",
+    "Affiliated", "Institution", "Department", "Designation", "Institution State", "ID Proof", "Aadhaar Verified",
+    "Aadhaar Last 4", "PAN", "PAN Verified", "Last KYC", "Re-KYC Due On", "Shown in Directory", "Payments", "Total Paid", "Last Payment Date",
+    "Last Payment Amount", "Last Payment Mode", "Last Payment Reference", "Last Receipt No", "Remarks (Office Use)",
+    "Registered On",
+  ];
+  const rows = members.map((m) => {
+    const payments = [...(m.payments || [])].sort((a, b) => new Date(a.date) - new Date(b.date));
+    const last = payments[payments.length - 1] || {};
+    const a = m.address || {};
+    const af = m.affiliation || {};
+    return [
+      m.membershipId, (m.planHistory || []).map((p) => p.membershipId).join(", "), m.name, m.contactPerson,
+      MEMBERSHIP_TYPES[m.membershipType]?.label || m.membershipType, STATUS[effectiveStatus(m)] || m.status, m.statusReason,
+      m.accessDisabled ? "Yes" : "No", displayDate(m.joinDate), displayDate(m.planStartDate || m.joinDate),
+      m.expiryDate ? displayDate(m.expiryDate) : "Lifetime", m.source === "ONLINE" ? "Online" : "Office", m.email,
+      m.whatsapp, m.gender, displayDate(m.dob), m.fatherName, m.motherName, a.line1, a.line2, a.city, a.state, a.pincode,
+      m.affiliated ? "Yes" : "No", af.institution, af.department, af.designation, af.state, m.idProofType,
+      m.aadhaar?.verified ? "Yes" : "No", m.aadhaar?.last4, m.pan?.number, m.pan?.verified ? "Yes" : "No",
+      rekycDueOn(m) ? displayDate(lastKycDate(m)) : "", displayDate(rekycDueOn(m)), m.showInPublicList ? "Yes" : "No", payments.length, payments.reduce((s, p) => s + (Number(p.amount) || 0), 0),
+      displayDate(last.date), last.amount, last.mode, last.reference, last.receiptNo, m.remarks, displayDate(m.createdAt),
+    ];
+  });
+  sendCsv(res, "members", header, rows);
+});
+
 // GET /api/members/stats
 router.get("/stats", async (req, res) => {
   const count = (query) => Member.countDocuments(buildMemberFilter(query, ADMIN_SEARCH_FIELDS));
-  const [total, active, expired, inactive, expiringSoon, accessDisabled] = await Promise.all([
+  const [total, active, expired, inactive, expiringSoon, accessDisabled, rejected, rekycDue] = await Promise.all([
     Member.estimatedDocumentCount(),
     count({ status: "ACTIVE" }),
     count({ status: "EXPIRED" }),
     count({ status: "INACTIVE" }),
     count({ expiring: "30" }),
     Member.countDocuments(accessDisabledFilter()),
+    // Online applications the admin rejected (not members; shown on the Members page's Rejected tab).
+    Application.countDocuments({ status: "REJECTED" }),
+    Member.countDocuments(rekycDueFilter()),
   ]);
   const byTypeRaw = await Member.aggregate([{ $group: { _id: "$membershipType", count: { $sum: 1 } } }]);
   const byType = Object.fromEntries(Object.keys(MEMBERSHIP_TYPES).map((k) => [k, 0]));
   for (const t of byTypeRaw) byType[t._id] = t.count;
-  res.json({ total, active, expired, inactive, expiringSoon, accessDisabled, byType });
+  res.json({ total, active, expired, inactive, expiringSoon, accessDisabled, rejected, rekycDue, byType });
 });
 
 // POST /api/members/access { ids: [...], disabled: true|false }
@@ -378,6 +419,20 @@ router.post("/:id/status", async (req, res) => {
   } else {
     return res.status(400).json({ message: "Unknown action." });
   }
+  await member.save();
+  res.json({ member: serializeMember(member) });
+});
+
+// POST /api/members/:id/rekyc-done { note } — the office marks re-KYC as done (e.g. the member
+// verified in person, or DigiLocker could not be used). The next one is due in 3 years.
+router.post("/:id/rekyc-done", async (req, res) => {
+  const member = await loadMember(req, res);
+  if (!member) return;
+  if (!rekycDueOn(member)) return res.status(400).json({ message: "Re-KYC does not apply to this membership type." });
+  const note = String((req.body && req.body.note) || "").trim();
+  if (!note) return validationFailed(res, { note: "Enter how the identity was checked." });
+  if (note.length > 300) return validationFailed(res, { note: "Must be at most 300 characters." });
+  member.kycChecks.push({ at: new Date(), method: "Office", note });
   await member.save();
   res.json({ member: serializeMember(member) });
 });

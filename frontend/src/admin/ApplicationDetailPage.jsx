@@ -225,7 +225,7 @@ function Reject({ application, onDone }) {
       {confirming ? (
         <div className="flex gap-2">
           <button type="button" className={buttonClass.danger} disabled={busy} onClick={reject}>
-            {busy ? "Rejecting…" : "Yes, reject and delete documents"}
+            {busy ? "Rejecting…" : "Confirm"}
           </button>
           <button type="button" className={buttonClass.secondary} onClick={() => setConfirming(false)}>
             Back
@@ -248,9 +248,9 @@ export default function ApplicationDetailPage() {
   const [error, setError] = useState("");
   const [flash, setFlash] = useState("");
 
-  // After approve / reject / cancel: show the new status (documents are gone if it was closed).
+  // After approve / reject / cancel: show the new status. Documents are kept (never deleted).
   function updated(app, message = "") {
-    setData((d) => ({ ...d, application: { ...d.application, ...app, ...(app.status === "APPROVED" ? {} : { documents: {} }) } }));
+    setData((d) => ({ ...d, application: { ...d.application, ...app } }));
     setFlash(message);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -299,7 +299,8 @@ export default function ApplicationDetailPage() {
   const addr = a.address || {};
   const af = a.affiliation || {};
   const isInstitution = a.membershipType === "INSTITUTIONAL";
-  const docsGone = a.status === "CANCELLED" || a.status === "REJECTED";
+  // Documents are kept for every application, rejected and cancelled ones included.
+  const docsGone = !Object.values(a.documents || {}).some(Boolean);
   // "Check with Zoho" only while the application is open and no payment is linked to it yet
   // (otherwise the same money would be linked twice).
   const canCheckPayments = ["UNPAID", "PENDING", "APPROVED"].includes(a.status) && !a.paymentOrderId && !a.paidOnPage && !a.paymentReference;
@@ -469,7 +470,7 @@ export default function ApplicationDetailPage() {
           <div className="grid items-start gap-4 md:grid-cols-2">
             <Card title="Documents" padded={docsGone}>
               {docsGone ? (
-                <p className="text-sm text-slate-500">Documents of cancelled and rejected applications are deleted.</p>
+                <p className="text-sm text-slate-500">No documents were uploaded.</p>
               ) : (
                 <ul className="divide-y divide-slate-100">
                   {/* The photograph is shown at the top of the page (click it to enlarge). */}

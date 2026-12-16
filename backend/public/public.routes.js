@@ -25,6 +25,7 @@ const { serializePublicRow, effectiveStatus, typeLabel } = require("../members/s
 const { sendStoredFile } = require("../documents/upload");
 const visitors = require("./visitors");
 const { isPlanDisabled, accessBlocked } = require("../settings/planAccess");
+const { rekycRequired } = require("../members/rekyc");
 
 const router = express.Router();
 
@@ -110,6 +111,8 @@ router.get("/verify/:token", async (req, res) => {
   // This member's access disabled by the admin: the card no longer counts as valid and none of
   // the member's details are shown.
   if (accessBlocked(m)) return res.json({ status: "DISABLED" });
+  // Re-KYC due and not done: the card is not valid until the member verifies again.
+  if (rekycRequired(m)) return res.json({ status: "REKYC" });
   res.json({
     name: m.name,
     membershipId: m.membershipId,
@@ -125,8 +128,10 @@ router.get("/verify/:token", async (req, res) => {
 // GET /api/public/verify/:token/photo — lets the person checking compare the face on the card
 router.get("/verify/:token/photo", async (req, res) => {
   if (!validToken(req.params.token)) return res.status(404).end();
-  const m = await Member.findOne({ verifyToken: req.params.token }).select("documents.photo membershipType accessDisabled").lean();
-  if (!m || accessBlocked(m)) return res.status(404).end();
+  const m = await Member.findOne({ verifyToken: req.params.token })
+    .select("documents.photo membershipType accessDisabled joinDate planStartDate aadhaar.verified aadhaar.verifiedAt kycChecks.at")
+    .lean();
+  if (!m || accessBlocked(m) || rekycRequired(m)) return res.status(404).end();
   const photo = m.documents && m.documents.photo;
   if (!photo || !photo.filename) return res.status(404).end();
   await sendStoredFile(res, photo, { cacheControl: "private, max-age=300" });

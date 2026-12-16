@@ -62,17 +62,20 @@ async function photoFile(v) {
   return { fieldname: "photo", buffer: data, originalname: `aadhaar-photo${ext}`, mimetype: a.photo.mimeType, size: data.length };
 }
 
-async function start(email, membershipType) {
+// rekyc: a member's re-KYC; DigiLocker then sends them back to /account?rekyc=<id>.
+async function start(email, membershipType, { rekyc = false } = {}) {
   if (digilockerProblem()) throw new DigilockerError("UNAVAILABLE", digilockerProblem());
   const provider = digilockerProvider();
   const verificationId = `${ORG_CODE}-${crypto.randomBytes(10).toString("hex")}`.slice(0, 50);
-  const record = await DigilockerVerification.create({ verificationId, email, provider: provider.name });
-  const redirectUrl = `${FRONTEND_URL}/join?type=${encodeURIComponent(membershipType)}&dl=${encodeURIComponent(verificationId)}`;
+  const record = await DigilockerVerification.create({ verificationId, email, provider: provider.name, purpose: rekyc ? "REKYC" : "JOIN" });
+  const redirectUrl = rekyc
+    ? `${FRONTEND_URL}/account?rekyc=${encodeURIComponent(verificationId)}`
+    : `${FRONTEND_URL}/join?type=${encodeURIComponent(membershipType)}&dl=${encodeURIComponent(verificationId)}`;
   try {
     const { url } = await provider.createUrl({
       verificationId,
       redirectUrl,
-      purpose: "Membership application",
+      purpose: rekyc ? "Membership re-KYC" : "Membership application",
       companyName: ORG_NAME, // shown on DigiLocker's consent screen ("share with …")
     });
     return { url };
@@ -89,8 +92,12 @@ async function start(email, membershipType) {
 
 // Returns { verified: true, ... } or { verified: false, kind, message }. Never throws for
 // DigiLocker problems, so the join page can always fall back to the manual form.
-async function complete(email, verificationId) {
-  const record = await DigilockerVerification.findOne({ verificationId: String(verificationId || ""), email });
+async function complete(email, verificationId, { rekyc = false } = {}) {
+  const record = await DigilockerVerification.findOne({
+    verificationId: String(verificationId || ""),
+    email,
+    purpose: rekyc ? "REKYC" : { $ne: "REKYC" },
+  });
   if (!record) return { verified: false, kind: "EXPIRED", message: "This DigiLocker verification was not found or has expired." };
   if (record.status === "VERIFIED") return publicResult(record);
 
@@ -123,17 +130,26 @@ async function complete(email, verificationId) {
 // latest), or null. Once an applicant is verified, their Aadhaar details are always used.
 async function findVerified(email, verificationId) {
   if (verificationId) {
-    const v = await DigilockerVerification.findOne({ verificationId: String(verificationId), email, status: "VERIFIED" });
+    const v = await DigilockerVerification.findOne({ verificationId: String(verificationId), email, status: "VERIFIED", purpose: { $ne: "REKYC" } });
     if (v) return v;
   }
-  return DigilockerVerification.findOne({ email, status: "VERIFIED" }).sort({ verifiedAt: -1 });
+  return DigilockerVerification.findOne({ email, status: "VERIFIED", purpose: { $ne: "REKYC" } }).sort({ verifiedAt: -1 });
 }
 
 // The applicant's latest successful verification, to fill the form again after a refresh,
 // a closed tab or a new email login — so they are never asked to use DigiLocker twice.
 async function latestVerified(email) {
-  const v = await DigilockerVerification.findOne({ email, status: "VERIFIED" }).sort({ verifiedAt: -1 });
+  const v = await DigilockerVerification.findOne({ email, status: "VERIFIED", purpose: { $ne: "REKYC" } }).sort({ verifiedAt: -1 });
   return v ? publicResult(v) : null;
 }
 
-module.exports = { start, complete, findVerified, latestVerified, applyVerified, photoFile };
+// Re-KYC: the verified Aadhaar details of this member's DigiLocker attempt (name and last 4
+// digits only), or null.
+async function rekycResult(email, verificationId) {
+  const v = await DigilockerVerification.findOne({ verificationId: String(verificationId || ""), email, purpose: "REKYC", status: "VERIFIED" }).lean();
+  if (!v) return null;
+  const a = cleanStored(v.aadhaar || {});
+  return { verificationId: v.verificationId, verifiedAt: v.verifiedAt, name: a.name || "", last4: a.last4 || "" };
+}
+
+module.exports = { start, complete, findVerified, latestVerified, applyVerified, photoFile, rekycResult };

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, apiBlob, openInNewTab } from "../api/client";
 import { useConfig } from "../api/useConfig";
 import { formatDate, formatMoney } from "../shared/format";
@@ -257,7 +257,7 @@ function RenewCard({ account, onUpdated, renewRequest = 0 }) {
       setBusy(true);
       try {
         const res = await api(`/account/orders/${order.orderId}/confirm`, { method: "POST", json: { result }, auth: "member" });
-        onUpdated({ member: res.member, renewal: res.renewal, onlinePayments: res.onlinePayments, plans: res.plans || [] });
+        onUpdated({ member: res.member, renewal: res.renewal, rekyc: res.rekyc || null, onlinePayments: res.onlinePayments, plans: res.plans || [] });
         if (res.order.status === "PAID") {
           setMessage({ kind: "success", text: `Renewed. Your membership is now valid till ${formatDate(res.member.expiryDate)}. The updated ID card and receipt have been emailed to you.` });
         } else if (res.order.status === "FAILED") {
@@ -506,11 +506,68 @@ function Dashboard() {
   );
 }
 
+// Re-KYC due (Life and Institutional, every 3 years): the account shows only the DigiLocker step
+// until it is done. DigiLocker sends the member back to /account?rekyc=<id>.
+function RekycView() {
+  const { setAccount, logout } = useMemberAuth();
+  const [params, setParams] = useSearchParams();
+  const returned = params.get("rekyc") || "";
+  const [busy, setBusy] = useState(!!returned);
+  const [error, setError] = useState("");
+  const done = useRef("");
+
+  useEffect(() => {
+    if (!returned || done.current === returned) return;
+    done.current = returned;
+    api("/account/rekyc/complete", { method: "POST", json: { verificationId: returned }, auth: "member" })
+      .then((data) => setAccount((a) => ({ ...a, ...data })))
+      .catch((e) => setError(e.message))
+      .finally(() => {
+        setBusy(false);
+        setParams({}, { replace: true });
+      });
+  }, [returned, setAccount, setParams]);
+
+  async function start() {
+    setBusy(true);
+    setError("");
+    try {
+      const { url } = await api("/account/rekyc/start", { method: "POST", auth: "member" });
+      window.location.href = url;
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-md px-4 py-14 sm:px-6">
+      <Card>
+        <div className="flex flex-col items-center gap-4 py-2 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-md bg-brand-50 text-brand-700">
+            <Icon name="shield" />
+          </span>
+          {error && <Alert>{error}</Alert>}
+          <button type="button" className={`${buttonClass.primary} w-full`} disabled={busy} onClick={start}>
+            {busy ? "Please wait…" : "Verify with DigiLocker"}
+          </button>
+        </div>
+      </Card>
+      <p className="mt-6 text-center text-sm">
+        <button type="button" className="text-slate-500 hover:text-slate-800" onClick={logout}>
+          Log Out
+        </button>
+      </p>
+    </div>
+  );
+}
+
 export default function AccountPage() {
   const { status, account, choosingPlan } = useMemberAuth();
   if (status === "checking") return <Spinner label="Checking your session…" />;
   if (status !== "in") return <LoginView />;
   if (choosingPlan && account?.plans?.length > 1) return <PlanChooser />;
+  if (account?.rekyc?.required) return <RekycView key={account.member._id} />;
   // key: switching plans starts the page afresh (photo, renewal box).
   return <Dashboard key={account.member._id} />;
 }

@@ -42,8 +42,14 @@ const REMINDER_DAYS = [30, 7];
 const RENEWAL_OPENS_AFTER_DAYS = 90;
 
 // Approved online applications that are not paid within this many days of approval
-// are cancelled (and their files deleted). Applications waiting for review are kept.
+// are cancelled (their files are kept). Applications waiting for review are kept.
 const PENDING_APPLICATION_DAYS = 30;
+
+// Re-KYC: members of these plans verify their Aadhaar through DigiLocker again every
+// REKYC_YEARS years, counted from their last KYC (members/rekyc.js). From the due date they
+// can only log in to do it: no ID card, renewal or receipts, and their card does not verify.
+const REKYC_TYPES = ["LIFE", "INSTITUTIONAL"];
+const REKYC_YEARS = 3;
 
 // Membership types that can fill the join form from Aadhaar through DigiLocker.
 const DIGILOCKER_TYPES = ["ANNUAL", "LIFE", "CONFERENCE"];
@@ -128,6 +134,8 @@ module.exports = {
   RENEWAL_OPENS_AFTER_DAYS,
   PENDING_APPLICATION_DAYS,
   DIGILOCKER_TYPES,
+  REKYC_TYPES,
+  REKYC_YEARS,
   PAYMENT_PAGES,
   ORG_NAME,
   ORG_CODE,

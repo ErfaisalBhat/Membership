@@ -6,7 +6,7 @@ import { formatBytes, formatDate, formatMoney } from "../shared/format";
 import StatusBadge from "../ui/StatusBadge";
 import Icon from "../ui/icons";
 import FileViewer from "../ui/FileViewer";
-import { Alert, Card, Spinner, buttonClass } from "../ui/form";
+import { Alert, Card, Field, Spinner, buttonClass, inputClass } from "../ui/form";
 import ChangePlanPanel from "./ChangePlanPanel";
 import RenewPanel from "./RenewPanel";
 import StatusPanel from "./StatusPanel";
@@ -77,6 +77,38 @@ function AccessPanel({ member, onDone }) {
       </p>
       <button type="button" className={`${disable ? buttonClass.danger : buttonClass.primary} w-full`} disabled={busy} onClick={run}>
         {busy ? "Saving…" : disable ? "Disable access" : "Enable access"}
+      </button>
+    </div>
+  );
+}
+
+// The office marks re-KYC as done (identity checked in person, or DigiLocker could not be used).
+function RekycDonePanel({ member, onDone }) {
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function run() {
+    setError("");
+    setBusy(true);
+    try {
+      const res = await api(`/members/${member._id}/rekyc-done`, { method: "POST", json: { note } });
+      onDone(res.member, "Re-KYC recorded. The next one is due in 3 years.");
+    } catch (e) {
+      setError(e.errors?.note || e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      {error && <Alert>{error}</Alert>}
+      <Field label="How was the identity checked?" htmlFor="rk-note" required hint="For example: original Aadhaar seen at the office on 16/12/2026.">
+        <textarea id="rk-note" rows={2} maxLength={300} className={inputClass()} value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+      <button type="button" className={`${buttonClass.primary} w-full`} disabled={busy || !note.trim()} onClick={run}>
+        {busy ? "Saving…" : "Mark re-KYC done"}
       </button>
     </div>
   );
@@ -259,13 +291,21 @@ export default function MemberDetailPage() {
                 Administration.
               </p>
             )}
+            {member.rekyc?.required && (
+              <p className="mt-2 text-sm text-amber-800">
+                <span className="font-semibold">Re-KYC due since {formatDate(member.rekyc.dueOn)}:</span> the member can only log in to verify
+                through DigiLocker, and the ID card does not verify until then.
+              </p>
+            )}
 
             <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-slate-100 pt-4 sm:grid-cols-4">
               <Fact label="Membership No." mono>
                 {member.membershipId}
               </Fact>
               <Fact label="Member since">{formatDate(member.joinDate)}</Fact>
-              <Fact label="Valid till">{validity}</Fact>            </dl>
+              <Fact label="Valid till">{validity}</Fact>
+              {member.rekyc && <Fact label="Next re-KYC">{formatDate(member.rekyc.dueOn)}</Fact>}
+            </dl>
           </div>
 
           <div className="flex shrink-0 flex-row gap-2 sm:flex-col">
@@ -429,6 +469,21 @@ export default function MemberDetailPage() {
             </ul>
           </Card>
 
+          {member.rekyc && member.kycChecks?.length > 0 && (
+            <Card title="Re-KYC history">
+              <ul className="divide-y divide-slate-100 text-sm">
+                {[...member.kycChecks].reverse().map((c) => (
+                  <li key={c._id} className="py-2">
+                    <span className="font-medium text-slate-900">{formatDate(c.at)}</span> ·{" "}
+                    {c.method === "DigiLocker"
+                      ? `DigiLocker, Aadhaar ending ${c.last4 || "····"}${c.nameOnAadhaar ? ` (${c.nameOnAadhaar})` : ""}`
+                      : `Office: ${c.note}`}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
           {member.remarks && (
             <Card title="Office Use Only">
               <p className="whitespace-pre-line text-sm text-slate-800">{member.remarks}</p>
@@ -475,6 +530,16 @@ export default function MemberDetailPage() {
               >
                 <StatusPanel member={member} onDone={updated} />
               </Collapsible>
+
+              {member.rekyc && (
+                <Collapsible
+                  key={`rekyc-${member.kycChecks?.length || 0}`}
+                  title="Mark re-KYC done"
+                  description={member.rekyc.required ? "Identity checked by the office instead of DigiLocker" : `Next due on ${formatDate(member.rekyc.dueOn)}`}
+                >
+                  <RekycDonePanel member={member} onDone={updated} />
+                </Collapsible>
+              )}
 
               {/* Disabling a member's access is no longer offered; one disabled earlier can be enabled here. */}
               {member.accessDisabled && (

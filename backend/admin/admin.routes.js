@@ -6,7 +6,7 @@ const PaymentOrder = require("../payments/PaymentOrder");
 const ZohoPayment = require("../payments/ZohoPayment");
 const { referenceRegex, verifyApplication } = require("../payments/zohoPage");
 const { coversFee } = require("../payments/amounts");
-const { MEMBERSHIP_TYPES, PAYMENT_PAGES } = require("../config/membership");
+const { MEMBERSHIP_TYPES, PAYMENT_PAGES, isMembershipType } = require("../config/membership");
 const { currentFees, saveFees } = require("../settings/fees");
 const { planAccessInfo, setPlanEnabled } = require("../settings/planAccess");
 const { requireAdmin } = require("../auth/requireAdmin");
@@ -14,7 +14,8 @@ const { validatePayment } = require("../members/validateMember");
 const { serializeApplication } = require("../members/serialize");
 const { pagination } = require("../members/query");
 const { todayIST, displayDate } = require("../shared/dates");
-const { isDocumentField, sendStoredFile, removeStoredFiles, memberUpload, pickFiles, checkFileContents, removeUploaded } = require("../documents/upload");
+const { sendCsv } = require("../shared/csv");
+const { isDocumentField, sendStoredFile, memberUpload, pickFiles, checkFileContents, removeUploaded } = require("../documents/upload");
 const {
   secretarySignatureInfo,
   secretarySignatureImage,
@@ -137,13 +138,16 @@ router.put("/secretary-signature", memberUpload, async (req, res) => {
 
 // ---------- Applications ----------
 
-// GET /api/admin/applications?status=PENDING&search=&page=
+// GET /api/admin/applications?status=PENDING&type=&search=&page=&limit=
 router.get("/applications", async (req, res) => {
   const status = ["UNPAID", "PENDING", "APPROVED", "PAID", "REJECTED", "CANCELLED"].includes(one(req.query.status)) ? one(req.query.status) : "PENDING";
   const filter = { status, ...searchFilter(req.query, ["name", "email", "whatsapp"]) };
+  if (isMembershipType(one(req.query.type))) filter.membershipType = one(req.query.type);
+  // Rejected ones newest rejection first; the others by when they applied.
+  const sort = status === "REJECTED" ? { reviewedAt: -1, createdAt: -1 } : { createdAt: -1 };
   const { page, limit, skip } = pagination(req.query);
   const [items, total] = await Promise.all([
-    Application.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    Application.find(filter).sort(sort).skip(skip).limit(limit),
     Application.countDocuments(filter),
   ]);
   // Last payment attempt per application, so the admin can see failed tries.
@@ -160,6 +164,29 @@ router.get("/applications", async (req, res) => {
     page,
     pages: Math.max(1, Math.ceil(total / limit)),
   });
+});
+
+// GET /api/admin/applications/export.csv?status=REJECTED&type=&search=  (same filters as the list;
+// before /applications/:id so "export.csv" is not taken for an application ID)
+router.get("/applications/export.csv", async (req, res) => {
+  const status = ["UNPAID", "PENDING", "APPROVED", "PAID", "REJECTED", "CANCELLED"].includes(one(req.query.status)) ? one(req.query.status) : "PENDING";
+  const filter = { status, ...searchFilter(req.query, ["name", "email", "whatsapp"]) };
+  if (isMembershipType(one(req.query.type))) filter.membershipType = one(req.query.type);
+  const sort = status === "REJECTED" ? { reviewedAt: -1, createdAt: -1 } : { createdAt: -1 };
+  const items = await Application.find(filter).sort(sort).lean();
+  const header = [
+    "Name", "Contact Person", "Email", "WhatsApp", "Plan", "Status", "Applied On", "Reviewed On", "Reason",
+    "Gender", "Date of Birth", "Father's Name", "Mother's Name", "Address Line 1", "Address Line 2", "City", "State",
+    "Pincode", "Institution", "Department", "Designation", "ID Proof", "Aadhaar Verified", "PAN",
+  ];
+  const rows = items.map((a) => [
+    a.name, a.contactPerson, a.email, a.whatsapp, MEMBERSHIP_TYPES[a.membershipType]?.label || a.membershipType,
+    a.status, displayDate(a.createdAt), displayDate(a.reviewedAt), a.reviewNote || a.cancelReason,
+    a.gender, displayDate(a.dob), a.fatherName, a.motherName, a.address?.line1, a.address?.line2, a.address?.city,
+    a.address?.state, a.address?.pincode, a.affiliation?.institution, a.affiliation?.department,
+    a.affiliation?.designation, a.idProofType, a.aadhaar?.verified ? "Yes" : "No", a.pan?.number,
+  ]);
+  sendCsv(res, `applications-${status.toLowerCase()}`, header, rows);
 });
 
 // GET /api/admin/applications/:id
@@ -198,11 +225,6 @@ router.get("/applications/:id/files/:kind", async (req, res) => {
 });
 
 const isOpen = (application) => Application.OPEN_STATUSES.includes(application.status);
-
-async function deleteDocuments(application) {
-  const docs = application.documents ? application.documents.toObject() : {};
-  await removeStoredFiles(Object.values(docs).map((f) => f && f.filename));
-}
 
 // The online payment an application was paid with beforehand (pay-first flow), if any.
 const paidOrderOf = (application) => (application.paymentOrderId ? PaymentOrder.findById(application.paymentOrderId) : null);
@@ -273,7 +295,7 @@ router.post("/applications/:id/approve", async (req, res) => {
 });
 
 // POST /api/admin/applications/:id/reject { reason }
-// The reason is emailed to the applicant; the uploaded documents are deleted.
+// The reason is emailed to the applicant; the uploaded documents are kept.
 router.post("/applications/:id/reject", async (req, res) => {
   const application = await loadById(Application, req.params.id, res, "Application");
   if (!application) return;
@@ -290,8 +312,7 @@ router.post("/applications/:id/reject", async (req, res) => {
     application.paymentReference = "";
     application.paidOnPage = false;
   }
-  await application.save();
-  await deleteDocuments(application);
+  await application.save(); // its documents are kept (stored files are never deleted)
   await PaymentOrder.updateMany(
     { applicationId: application._id, status: "CREATED" },
     { $set: { status: "FAILED", failureReason: "Closed: the application was rejected." } }
@@ -336,8 +357,7 @@ router.post("/applications/:id/cancel", async (req, res) => {
   if (!isOpen(application)) return res.status(400).json({ message: "Only applications waiting for review or payment can be cancelled." });
   application.status = "CANCELLED";
   application.cancelReason = String((req.body && req.body.reason) || "Cancelled by the admin.").slice(0, 300);
-  await application.save();
-  await deleteDocuments(application);
+  await application.save(); // its documents are kept
   await flagUnusedPayment(application, "cancelled");
   res.json({ application: serializeApplication(application) });
 });
@@ -366,33 +386,19 @@ router.get("/payments/export.csv", async (req, res) => {
   const members = await Member.find({ _id: { $in: orders.map((o) => o.memberId).filter(Boolean) } }).select("membershipId").lean();
   const membershipIds = new Map(members.map((m) => [String(m._id), m.membershipId]));
 
-  // Prefix cells that Excel would treat as formulas.
-  const cell = (v) => {
-    let s = v == null ? "" : String(v);
-    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
-    return `"${s.replace(/"/g, '""')}"`;
-  };
   const STATUS = { PAID: "Paid", CREATED: "In progress", FAILED: "Failed" };
   const header = [
     "Date", "Order No", "Name", "Email", "Membership ID", "For", "Plan", "Amount", "Currency", "Status",
     "Paid On", "Receipt No", "Method", "Gateway", "Gateway Payment ID", "Period From", "Period To", "Note",
   ];
-  const lines = [header.map(cell).join(",")];
-  for (const o of orders) {
-    lines.push(
-      [
-        displayDate(o.createdAt), o.orderNo, o.name, o.email, (o.memberId && membershipIds.get(String(o.memberId))) || "",
-        o.purpose === "NEW" ? "New membership" : "Renewal", MEMBERSHIP_TYPES[o.membershipType]?.label || o.membershipType,
-        o.amount, o.currency, STATUS[o.status] || o.status, o.paidAt ? displayDate(o.paidAt) : "", o.receiptNo,
-        o.paymentMethod, o.provider, o.providerPaymentId, o.periodFrom ? displayDate(o.periodFrom) : "",
-        o.periodFrom ? (o.periodTo ? displayDate(o.periodTo) : "Lifetime") : "", o.failureReason,
-      ].map(cell).join(",")
-    );
-  }
-  const stamp = new Date().toISOString().slice(0, 10);
-  res.setHeader("Content-Type", "text/csv; charset=utf-8");
-  res.setHeader("Content-Disposition", `attachment; filename="payments-${stamp}.csv"`);
-  res.send("﻿" + lines.join("\r\n")); // BOM so Excel reads UTF-8 names correctly
+  const rows = orders.map((o) => [
+    displayDate(o.createdAt), o.orderNo, o.name, o.email, (o.memberId && membershipIds.get(String(o.memberId))) || "",
+    o.purpose === "NEW" ? "New membership" : "Renewal", MEMBERSHIP_TYPES[o.membershipType]?.label || o.membershipType,
+    o.amount, o.currency, STATUS[o.status] || o.status, o.paidAt ? displayDate(o.paidAt) : "", o.receiptNo,
+    o.paymentMethod, o.provider, o.providerPaymentId, o.periodFrom ? displayDate(o.periodFrom) : "",
+    o.periodFrom ? (o.periodTo ? displayDate(o.periodTo) : "Lifetime") : "", o.failureReason,
+  ]);
+  sendCsv(res, "payments", header, rows);
 });
 
 // GET /api/admin/payments?status=&purpose=&search=&attention=1&page=

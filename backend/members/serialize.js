@@ -1,5 +1,6 @@
 const { MEMBERSHIP_TYPES } = require("../config/membership");
 const { todayIST } = require("../shared/dates");
+const { rekycInfo, rekycRequired } = require("./rekyc");
 
 // The nightly job flips ACTIVE -> EXPIRED; this covers the gap until it runs.
 function effectiveStatus(member) {
@@ -31,6 +32,7 @@ function serializeMember(member) {
   o.status = effectiveStatus(o);
   o.typeLabel = typeLabel(o.membershipType);
   o.accessDisabled = !!o.accessDisabled;
+  o.rekyc = rekycInfo(o); // null for plans without re-KYC
   return o;
 }
 
@@ -72,6 +74,7 @@ function serializeRow(m) {
     expiryDate: m.expiryDate,
     showInPublicList: m.showInPublicList,
     accessDisabled: !!m.accessDisabled,
+    rekycDue: rekycRequired(m),
   };
 }
 

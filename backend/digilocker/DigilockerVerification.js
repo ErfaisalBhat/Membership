@@ -8,6 +8,8 @@ const verificationSchema = new mongoose.Schema(
     verificationId: { type: String, required: true, unique: true },
     email: { type: String, required: true, index: true },
     provider: { type: String, required: true },
+    // JOIN = the join form; REKYC = a member's re-KYC (never used to fill a join form).
+    purpose: { type: String, enum: ["JOIN", "REKYC"], default: "JOIN" },
     status: { type: String, enum: ["STARTED", "VERIFIED", "FAILED"], default: "STARTED" },
     failureKind: { type: String, default: "" },
     failureDetail: { type: String, default: "" },

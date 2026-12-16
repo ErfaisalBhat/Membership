@@ -9,10 +9,13 @@ const MemberAuthContext = createContext(null);
 const NOTICE_TITLES = { DEBARRED: "Membership Debarred", ACCESS_DISABLED: "Access Disabled" };
 export const loginNotice = (code, message) => (NOTICE_TITLES[code] ? { title: NOTICE_TITLES[code], message } : null);
 
+// The account part of a login / switch reply (everything but the token).
+const accountOf = ({ member, renewal, rekyc, onlinePayments, plans }) => ({ member, renewal, rekyc: rekyc || null, onlinePayments, plans: plans || [] });
+
 export function MemberAuthProvider({ children }) {
   // status: "checking" | "in" | "out"
   const [status, setStatus] = useState(() => (memberTokenStore.get() ? "checking" : "out"));
-  const [account, setAccount] = useState(null); // { member, renewal, onlinePayments, plans }
+  const [account, setAccount] = useState(null); // { member, renewal, rekyc, onlinePayments, plans }
   // Just logged in with an email that holds several plans: the page asks which one to open.
   const [choosingPlan, setChoosingPlan] = useState(false);
   // Why the member cannot log in (e.g. their membership was debarred), shown on the login page.
@@ -49,7 +52,7 @@ export function MemberAuthProvider({ children }) {
   const verifyCode = useCallback(async (email, code) => {
     const data = await api("/account/verify", { method: "POST", json: { email, code }, auth: false });
     memberTokenStore.set(data.token);
-    setAccount({ member: data.member, renewal: data.renewal, onlinePayments: data.onlinePayments, plans: data.plans || [] });
+    setAccount(accountOf(data));
     setChoosingPlan((data.plans || []).length > 1);
     setStatus("in");
   }, []);
@@ -58,7 +61,7 @@ export function MemberAuthProvider({ children }) {
   const switchPlan = useCallback(async (memberId) => {
     const data = await api("/account/switch", { method: "POST", json: { memberId }, auth: "member" });
     memberTokenStore.set(data.token);
-    setAccount({ member: data.member, renewal: data.renewal, onlinePayments: data.onlinePayments, plans: data.plans || [] });
+    setAccount(accountOf(data));
     setChoosingPlan(false);
   }, []);
 

@@ -132,7 +132,7 @@ async function storeBuffer(buffer, { mimeType, name, folder = "Documents" }) {
 
 // Saves checked uploads ({ photo: file, ... }); each file gets its stored name in
 // file.filename. label (e.g. the person's name) names the files in Google Drive.
-// If one cannot be saved, the ones already saved are removed again and the error is thrown.
+// If one cannot be saved, the error is thrown (the ones already saved are kept, see removeStoredFiles).
 async function saveUploads(files, { label = "", folder = "Documents" } = {}) {
   const saved = [];
   try {
@@ -179,14 +179,6 @@ function remember(filename, buf) {
   }
 }
 
-function forget(filename) {
-  const buf = cache.get(filename);
-  if (buf) {
-    cache.delete(filename);
-    cacheBytes -= buf.length;
-  }
-}
-
 // The file's bytes, or null when it is missing (or Drive cannot be reached; logged).
 async function readStoredFile(filename) {
   if (!filename) return null;
@@ -209,21 +201,18 @@ async function readStoredFile(filename) {
   return buf;
 }
 
+// Stored documents are never deleted (decided by the Society, 2026-12-16): not from Google Drive
+// and not from the uploads folder. This used to delete the files of rejected, withdrawn and
+// expired applications, of documents replaced on a member's record, and of uploads whose form
+// could not be saved; all of them are now kept. Callers still call this where a file is no
+// longer needed, so deleting could be switched on again in one place.
 async function removeStoredFiles(filenames) {
-  await Promise.all(
-    filenames.filter(Boolean).map(async (f) => {
-      forget(f);
-      try {
-        if (isDriveName(f)) await drive.deleteFile(f.slice(DRIVE_PREFIX.length));
-        else await fs.promises.unlink(localPath(f));
-      } catch (err) {
-        if (err.code !== "ENOENT") console.error(`[UPLOAD] Could not delete ${f}:`, err.message);
-      }
-    })
-  );
+  const kept = filenames.filter(Boolean);
+  if (kept.length) console.log(`[UPLOAD] Kept ${kept.length} file(s) that are no longer used (files are never deleted).`);
 }
 
-// Removes uploads that were already saved (file.filename set); unsaved ones are only in memory.
+// Uploads that were already saved (file.filename set) but are not used after all: kept, like
+// every stored file (see removeStoredFiles). Unsaved ones are only in memory.
 async function removeUploaded(files) {
   await removeStoredFiles(Object.values(files).map((f) => f.filename));
 }

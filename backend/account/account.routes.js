@@ -6,6 +6,9 @@ const PaymentOrder = require("../payments/PaymentOrder");
 const { normalizeEmail, isValidEmail, validateSelfUpdate } = require("../members/validateMember");
 const { serializeOwnMember, effectiveStatus, typeLabel } = require("../members/serialize");
 const { renewalInfo } = require("../members/renewal");
+const { rekycInfo, rekycRequired } = require("../members/rekyc");
+const digilocker = require("../digilocker/service");
+const { MESSAGES: DIGILOCKER_MESSAGES } = require("../digilocker/errors");
 const { createCode, checkCode, CODE_MINUTES } = require("../auth/otp");
 const { createSession, endSession, requireMember, MEMBER_SESSION_HOURS, DEBARRED_MESSAGE, ACCESS_DISABLED_MESSAGE } = require("../auth/sessions");
 const { accessAllowedFilter } = require("../settings/planAccess");
@@ -56,6 +59,8 @@ async function accountResponse(member) {
   return {
     member: serializeOwnMember(member),
     renewal: renewalInfo(member),
+    rekyc: rekycInfo(member), // null for plans without re-KYC
+
     onlinePayments: !paymentsProblem(),
     plans: await plansOf(member.email),
   };
@@ -94,6 +99,68 @@ router.post("/verify", loginLimiter, async (req, res) => {
 });
 
 router.use(requireMember);
+
+// Re-KYC due (members/rekyc.js): the member can only see their account state, do the re-KYC,
+// switch plan, log out, or finish a payment they already made. Everything else is refused.
+const REKYC_OPEN = [/^\/logout$/, /^\/switch$/, /^\/rekyc\//, /^\/orders\/[^/]+\/confirm$/];
+router.use((req, res, next) => {
+  const open = req.path === "/me" ? req.method === "GET" : REKYC_OPEN.some((rx) => rx.test(req.path));
+  if (open || !rekycRequired(req.member)) return next();
+  res.status(403).json({ code: "REKYC_REQUIRED", message: "Please verify your identity through DigiLocker to continue." });
+});
+
+const rekycLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many requests. Please try again in 15 minutes." },
+});
+
+// POST /api/account/rekyc/start -> { url } of the DigiLocker consent page. DigiLocker sends the
+// member back to /account?rekyc=<verificationId>.
+router.post("/rekyc/start", rekycLimiter, async (req, res) => {
+  if (!rekycRequired(req.member)) return res.status(400).json({ message: "Re-KYC is not due." });
+  try {
+    res.json(await digilocker.start(req.member.email, req.member.membershipType, { rekyc: true }));
+  } catch (err) {
+    const kind = err.kind || "UNAVAILABLE";
+    res.status(kind === "UNAVAILABLE" ? 503 : 400).json({ code: `DIGILOCKER_${kind}`, message: DIGILOCKER_MESSAGES[kind] || DIGILOCKER_MESSAGES.UNAVAILABLE });
+  }
+});
+
+// POST /api/account/rekyc/complete { verificationId } — back from DigiLocker. On success the
+// re-KYC is recorded and access opens again; returns the account like GET /me.
+router.post("/rekyc/complete", rekycLimiter, async (req, res) => {
+  const verificationId = String((req.body && req.body.verificationId) || "");
+  const member = req.member;
+  if (!rekycRequired(member) || (member.kycChecks || []).some((c) => c.verificationId && c.verificationId === verificationId)) {
+    return res.json(await accountResponse(member)); // already done (e.g. the page was reloaded)
+  }
+  const result = await digilocker.complete(member.email, verificationId, { rekyc: true });
+  if (!result.verified) return res.status(400).json({ code: `DIGILOCKER_${result.kind}`, message: result.message });
+  const aadhaar = await digilocker.rekycResult(member.email, verificationId);
+  if (!aadhaar) return res.status(400).json({ message: DIGILOCKER_MESSAGES.PENDING });
+
+  // A Life member's Aadhaar must be the one verified before (on the join form or the last
+  // re-KYC). An institution's contact person may change, so theirs is not compared.
+  if (member.membershipType === "LIFE") {
+    const earlier = [...(member.kycChecks || [])].reverse().find((c) => c.last4);
+    const known = (member.aadhaar && member.aadhaar.verified && member.aadhaar.last4) || (earlier && earlier.last4) || "";
+    if (known && aadhaar.last4 && known !== aadhaar.last4) {
+      console.warn(`[REKYC] ${member.membershipId}: Aadhaar ending ${aadhaar.last4} does not match ${known}.`);
+      return res.status(409).json({
+        code: "REKYC_MISMATCH",
+        message: "This Aadhaar does not match the one verified earlier for your membership. Please verify with your own Aadhaar, or contact the membership office.",
+      });
+    }
+  }
+
+  member.kycChecks.push({ at: new Date(), method: "DigiLocker", nameOnAadhaar: aadhaar.name, last4: aadhaar.last4, verificationId });
+  await member.save();
+  console.log(`[REKYC] ${member.membershipId}: re-KYC done through DigiLocker (Aadhaar ending ${aadhaar.last4 || "?"}).`);
+  res.json(await accountResponse(member));
+});
 
 // Starting and checking payments asks Zoho each time: generous for a real member, but stops
 // one login from flooding Zoho with requests.

@@ -460,9 +460,7 @@ async function sendApplicationRejectedEmail(application, reason, { paid = false 
       p("Thank you for your interest. After review, we are unable to approve your membership application at this time."),
       ...(reason ? [table([["Reason", reason]])] : []),
       p(
-        paid
-          ? "Your uploaded documents have been deleted from our records. Your membership fee payment is kept."
-          : "No payment has been taken. Your uploaded documents have been deleted from our records."
+        paid ? "Your membership fee payment is kept." : "No payment has been taken."
       ),
       p(
         paid

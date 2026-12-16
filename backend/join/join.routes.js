@@ -68,7 +68,7 @@ async function cancelApplication(application, reason) {
   application.status = "CANCELLED";
   application.cancelReason = reason;
   await application.save();
-  await removeStoredFiles(filesOf(application));
+  await removeStoredFiles(filesOf(application)); // keeps them: stored files are never deleted
 }
 
 // One email may apply for different plans, but only once per plan. A plan key from the

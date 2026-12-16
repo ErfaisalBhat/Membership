@@ -14,7 +14,7 @@ const { accessAllowedFilter } = require("../settings/planAccess");
 //    If the server was down on the exact day, the reminder still goes out on the next run.
 // 3. Closes online payments that were started but never finished (after 1 day).
 // 4. Cancels approved online applications not paid within PENDING_APPLICATION_DAYS of approval
-//    and deletes their documents.
+//    (their documents are kept: stored files are never deleted).
 async function runExpiryJob() {
   const today = todayIST();
 

@@ -11,6 +11,8 @@ const VERDICT = {
   INACTIVE: { title: "Member debarred", tone: "border-slate-200 bg-slate-100 text-slate-800", icon: "close", iconTone: "bg-slate-500" },
   // A member whose access the admin has disabled.
   DISABLED: { title: "Access disabled", tone: "border-slate-200 bg-slate-100 text-slate-800", icon: "close", iconTone: "bg-slate-500" },
+  // Life / Institutional member whose 3-yearly re-KYC is due and not done.
+  REKYC: { title: "Card not valid at present", tone: "border-amber-200 bg-amber-50 text-amber-900", icon: "close", iconTone: "bg-amber-500" },
   // The card of a plan that was changed (upgrade / downgrade).
   REPLACED: { title: "Card no longer valid", tone: "border-red-200 bg-red-50 text-red-900", icon: "close", iconTone: "bg-red-600" },
 };
@@ -61,10 +63,11 @@ function Result({ result, token }) {
           </p>
         )}
         {result.status === "DISABLED" && <p className="mt-1 text-sm">Access for this member has been disabled by the Society. This card is not valid at present.</p>}
+        {result.status === "REKYC" && <p className="mt-1 text-sm">The member's identity verification (re-KYC) is pending.</p>}
         <p className="text-xs opacity-75">Checked on {formatDate(new Date().toISOString())}</p>
       </div>
 
-      {result.status !== "DISABLED" && (
+      {result.status !== "DISABLED" && result.status !== "REKYC" && (
       <div className="flex gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
         {result.hasPhoto && (
           <img

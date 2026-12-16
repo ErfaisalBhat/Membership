@@ -64,6 +64,26 @@ const memberSchema = new mongoose.Schema(
 
     remarks: { type: String, default: "" },
 
+    // Re-KYC (members/rekyc.js): every completed one, newest last. method "DigiLocker" = the
+    // member verified their Aadhaar; "Office" = the admin marked it done. Only the last 4
+    // digits of the Aadhaar number are kept.
+    kycChecks: {
+      type: [
+        new mongoose.Schema(
+          {
+            at: { type: Date, required: true },
+            method: { type: String, enum: ["DigiLocker", "Office"], required: true },
+            nameOnAadhaar: { type: String, default: "" },
+            last4: { type: String, default: "" },
+            verificationId: { type: String, default: "" },
+            note: { type: String, default: "" },
+          },
+          { _id: true }
+        ),
+      ],
+      default: [],
+    },
+
     // The Secretary's signature on this member's ID card: the one current when they were
     // registered (settings/secretarySignature.js). "" = the original signature. Never changed
     // afterwards, so a new signature only appears on cards of members registered later.
