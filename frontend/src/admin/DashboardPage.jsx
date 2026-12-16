@@ -82,12 +82,6 @@ export default function DashboardPage() {
     <div className="space-y-4">
       <PageHeader title="Dashboard" subtitle={`Membership overview · ${today}`} />
 
-      {overview.paymentsNeedingAttention > 0 && (
-        <Alert kind="warning" title={`${overview.paymentsNeedingAttention} payment(s) need attention`}>
-          Money was received but something went wrong (for example, paid twice).
-        </Alert>
-      )}
-
       {/* Key figures */}
       <section className="flex flex-wrap gap-2" aria-label="Key figures">
         <Stat label="Total members" value={stats.total} note="All registered members" to="/admin/members" />

@@ -61,15 +61,13 @@ async function loadById(Model, id, res, label) {
 
 // GET /api/admin/overview — numbers for the admin dashboard cards.
 router.get("/overview", async (req, res) => {
-  const [pendingApplications, approvedApplications, attention] = await Promise.all([
+  const [pendingApplications, approvedApplications] = await Promise.all([
     Application.countDocuments({ status: "PENDING" }),
     Application.countDocuments({ status: "APPROVED" }),
-    PaymentOrder.countDocuments({ failureReason: { $ne: "" }, status: { $in: ["PAID", "CREATED"] } }),
   ]);
   res.json({
     pendingApplications,
     approvedApplications,
-    paymentsNeedingAttention: attention,
     onlinePayments: { enabled: !paymentsProblem(), provider: activeProvider() ? activeProvider().name : "", problem: paymentsProblem() },
   });
 });
