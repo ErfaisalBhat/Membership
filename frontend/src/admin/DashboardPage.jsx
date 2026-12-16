@@ -94,16 +94,11 @@ export default function DashboardPage() {
         <Stat label="Active" value={stats.active} note="Membership in force" to="/admin/members?status=ACTIVE" />
         <Stat label="Expiring soon" value={stats.expiringSoon} note="Within the next 30 days" to="/admin/members?expiring=30" />
         <Stat label="Expired" value={stats.expired} note="Due for renewal" to="/admin/members?status=EXPIRED" />
-        <Stat
-          label="Online this month"
-          value={formatMoney(overview.onlineThisMonth.total)}
-          note={`${overview.onlineThisMonth.count} payment${overview.onlineThisMonth.count === 1 ? "" : "s"}`}
-        />
         <PlanAccessPanel />
       </section>
 
       <div className="grid gap-3 lg:grid-cols-2">
-        <Panel title="Pending applications" to="/admin/applications">
+        <Panel title="Pending Approvals" to="/admin/applications">
           {applications.length === 0 ? (
             <Empty>No applications awaiting review.</Empty>
           ) : (

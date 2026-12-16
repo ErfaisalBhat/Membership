@@ -90,7 +90,7 @@ export default function FeesPage() {
           );
         })}
         <p className="text-xs text-slate-500">
-          New fees apply at once to the plans page, new applications and renewals. Payments already made keep the amount that was paid.
+          Fee changes take effect immediately on the Membership Plans page and apply to all new applications and renewals. Payments already received are not affected.
         </p>
         <button type="submit" className={buttonClass.primary} disabled={busy || !fees}>
           {busy ? "Saving…" : "Save fees"}

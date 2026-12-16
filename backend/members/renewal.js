@@ -1,5 +1,19 @@
-const { MEMBERSHIP_TYPES, RENEWAL_WINDOW_DAYS } = require("../config/membership");
-const { todayIST, addDays, computeExpiry, daysBetween } = require("../shared/dates");
+const { MEMBERSHIP_TYPES, RENEWAL_OPENS_AFTER_DAYS } = require("../config/membership");
+const { todayIST, addDays, addMonths, computeExpiry, daysBetween } = require("../shared/dates");
+
+// First day of the membership period that ends on the member's expiry date: the registration
+// date in the first year, the start of the renewed period afterwards (one plan period back from
+// the expiry, as computeExpiry counts it).
+function currentPeriodStart(member, months) {
+  return addMonths(addDays(member.expiryDate, 1), -months);
+}
+
+// The day online renewal opens for this member.
+function renewalOpensOn(member) {
+  const type = MEMBERSHIP_TYPES[member.membershipType];
+  if (!type || !type.validityMonths || !member.expiryDate) return null;
+  return addDays(currentPeriodStart(member, type.validityMonths), RENEWAL_OPENS_AFTER_DAYS);
+}
 const { effectiveStatus } = require("./serialize");
 
 // The period a renewal pays for.
@@ -25,9 +39,10 @@ function renewalInfo(member) {
 
   const today = todayIST();
   const daysLeft = daysBetween(today, member.expiryDate);
-  if (status === "ACTIVE" && daysLeft > RENEWAL_WINDOW_DAYS) {
-    const opensOn = addDays(member.expiryDate, -RENEWAL_WINDOW_DAYS);
-    return { canRenew: false, opensOn, reason: `Online renewal opens ${RENEWAL_WINDOW_DAYS} days before your membership expires.` };
+  // Not yet open.
+  const opensOn = renewalOpensOn(member);
+  if (status === "ACTIVE" && opensOn && today < opensOn) {
+    return { canRenew: false, opensOn, reason: `Online renewal opens ${RENEWAL_OPENS_AFTER_DAYS} days after your membership registration.` };
   }
 
   const { periodFrom, periodTo } = renewalPeriod(member, today);

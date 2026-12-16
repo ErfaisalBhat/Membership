@@ -10,10 +10,11 @@ const {
   ORG_CODE,
   CONTACT,
   SOCIAL_LINKS,
-  RENEWAL_WINDOW_DAYS,
+  RENEWAL_OPENS_AFTER_DAYS,
   PENDING_APPLICATION_DAYS,
   DIGILOCKER_TYPES,
   PAYMENT_PAGES,
+  PLAN_CHANGES,
 } = require("../config/membership");
 const content = require("../config/content");
 const { activeProvider, paymentsProblem } = require("../payments/provider");
@@ -23,7 +24,7 @@ const { buildMemberFilter, pagination } = require("../members/query");
 const { serializePublicRow, effectiveStatus, typeLabel } = require("../members/serialize");
 const { sendStoredFile } = require("../documents/upload");
 const visitors = require("./visitors");
-const { isPlanDisabled, disabledPlans, accessBlocked } = require("../settings/planAccess");
+const { isPlanDisabled, accessBlocked } = require("../settings/planAccess");
 
 const router = express.Router();
 
@@ -33,14 +34,16 @@ router.get("/config", (req, res) => {
   res.json({
     orgName: ORG_NAME,
     orgCode: ORG_CODE,
-    membershipTypes: Object.entries(MEMBERSHIP_TYPES).map(([key, t]) => ({ key, ...t })),
+    // closed: switched off by the admin — not offered on the website (no new sign-ups).
+    membershipTypes: Object.entries(MEMBERSHIP_TYPES).map(([key, t]) => ({ key, ...t, closed: isPlanDisabled(key) })),
     statuses: STATUSES,
     genders: GENDERS,    idProofTypes: ID_PROOF_TYPES,
     paymentModes: PAYMENT_MODES,
     contact: CONTACT,
     socialLinks: SOCIAL_LINKS,
     content,
-    renewalWindowDays: RENEWAL_WINDOW_DAYS,
+    renewalOpensAfterDays: RENEWAL_OPENS_AFTER_DAYS,
+    planChanges: PLAN_CHANGES, // Change Membership (admin): plan -> the plans it can move to
     pendingApplicationDays: PENDING_APPLICATION_DAYS,
     onlinePayments: {
       enabled: !paymentsProblem(),
@@ -56,17 +59,10 @@ router.get("/config", (req, res) => {
 });
 
 // GET /api/public/members?search=&type=&status=&page=
-// Listed members only, never with contact details. Debarred members are left out (they come
-// back when reinstated), and so are members whose access the admin has disabled (one by one or
-// their whole plan).
+// Listed members only, never with contact details. Every status is shown (Active, Expired,
+// Debarred). Members whose access the admin has disabled are left out.
 router.get("/members", async (req, res) => {
   const filter = { ...buildMemberFilter(req.query, ["name", "membershipId"]), showInPublicList: true };
-  if (filter.status === "INACTIVE") return res.json({ items: [], total: 0, page: 1, pages: 1 });
-  if (!filter.status) filter.status = { $ne: "INACTIVE" };
-  if (typeof filter.membershipType === "string" && isPlanDisabled(filter.membershipType)) {
-    return res.json({ items: [], total: 0, page: 1, pages: 1 });
-  }
-  if (!filter.membershipType) filter.membershipType = { $nin: disabledPlans() };
   filter.accessDisabled = { $ne: true };
   const { page, limit, skip } = pagination(req.query, 50);
   const [items, total] = await Promise.all([
@@ -99,7 +95,7 @@ router.get("/verify/:token", async (req, res) => {
     const old = await Member.findOne({ "planHistory.verifyToken": req.params.token }, "name planHistory membershipType accessDisabled").lean();
     const plan = old && old.planHistory.find((p) => p.verifyToken === req.params.token);
     if (!plan) return res.status(404).json({ message: "No membership found for this card." });
-    if (accessBlocked(old) || isPlanDisabled(plan.membershipType)) return res.json({ status: "DISABLED" });
+    if (accessBlocked(old)) return res.json({ status: "DISABLED" });
     return res.json({
       name: old.name,
       membershipId: plan.membershipId,
@@ -111,8 +107,8 @@ router.get("/verify/:token", async (req, res) => {
       hasPhoto: false,
     });
   }
-  // Access disabled by the admin (this member, or their whole plan, e.g. Conference): the card no
-  // longer counts as valid and none of the member's details are shown.
+  // This member's access disabled by the admin: the card no longer counts as valid and none of
+  // the member's details are shown.
   if (accessBlocked(m)) return res.json({ status: "DISABLED" });
   res.json({
     name: m.name,

@@ -46,10 +46,13 @@ function mapGender(g) {
   return { M: "Male", F: "Female", T: "Other" }[clean(g).toUpperCase().charAt(0)] || "";
 }
 
-// "DD-MM-YYYY" -> "YYYY-MM-DD"
+// "DD-MM-YYYY" (also with / or .) or "YYYY-MM-DD" -> "YYYY-MM-DD"
 function mapDob(dob) {
-  const m = /^(\d{2})[-/](\d{2})[-/](\d{4})$/.exec(clean(dob));
-  return m ? `${m[3]}-${m[2]}-${m[1]}` : "";
+  const s = clean(dob);
+  let m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(s);
+  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(s);
+  return m ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : "";
 }
 
 // Father's name only when care_of is "S/O" or "D/O" (not W/O, C/O, H/O).
@@ -130,19 +133,66 @@ async function decodePhoto(value) {
   return null;
 }
 
-// doc: Cashfree's Aadhaar document, plus user_details from the DigiLocker status (mobile).
+// A plain-text Aadhaar address ("12, MG Road, Ranebennur, Haveri, Karnataka - 581115") when no
+// split address was given: the PIN code and the state are picked out, the rest goes on the lines.
+function mapAddressText(text) {
+  let rest = clean(text);
+  if (!rest) return null;
+  const pin = (rest.match(/\b([1-9]\d{5})\b/) || [])[1] || "";
+  if (pin) rest = rest.replace(pin, " ");
+  const parts = rest.split(/[,\n]/).map(addressPart).filter((p) => p && !/^[-\s]*$/.test(p));
+  let state = "";
+  for (let i = parts.length - 1; i >= 0 && !state; i--) {
+    state = matchState(parts[i]);
+    if (state) parts.splice(i, 1);
+  }
+  const countryAt = parts.findIndex((p) => /^india$/i.test(p));
+  if (countryAt !== -1) parts.splice(countryAt, 1);
+  return mapAddress({ house: parts.slice(0, -1).join(", "), vtc: parts[parts.length - 1] || "", state, pincode: pin });
+}
+
+// Cashfree's split_address, or (when it is missing or empty) an address object / text.
+function pickAddress(doc) {
+  const split = doc.split_address;
+  if (split && typeof split === "object" && Object.values(split).some((v) => clean(v))) return mapAddress(split);
+  if (doc.address && typeof doc.address === "object") return mapAddress(doc.address);
+  return mapAddressText(doc.address) || mapAddress({});
+}
+
+// What Cashfree sent, without any personal data: each field's name and whether it had a value.
+function replyShape(doc) {
+  const shape = (o) =>
+    Object.fromEntries(
+      Object.entries(o || {}).map(([k, v]) => [
+        k,
+        v && typeof v === "object" && !Array.isArray(v) ? shape(v) : clean(v) ? `${typeof v}(${String(v).length})` : "empty",
+      ])
+    );
+  return JSON.stringify(shape({ ...doc, photo_link: doc.photo_link ? "present" : "", xml_file: doc.xml_file ? "present" : "" }));
+}
+
+// doc: Cashfree's Aadhaar document, plus user_details from the DigiLocker status (name, dob,
+// gender and the Aadhaar-linked mobile), used when the document itself lacks them.
 async function mapAadhaar(doc) {
+  const user = doc.user_details || {};
   const last4 = (clean(doc.uid).match(/(\d{4})$/) || [])[1] || "";
-  return {
-    name: clean(doc.name),
-    dob: mapDob(doc.dob),
-    gender: mapGender(doc.gender),
+  const mapped = {
+    name: clean(doc.name) || clean(user.name),
+    dob: mapDob(doc.dob) || mapDob(user.dob),
+    gender: mapGender(doc.gender) || mapGender(user.gender),
     fatherName: fatherFromCareOf(doc.care_of),
-    address: mapAddress(doc.split_address),
-    mobile: mapMobile(doc.user_details && doc.user_details.mobile),
+    address: pickAddress(doc),
+    mobile: mapMobile(user.mobile),
     photo: await decodePhoto(doc.photo_link),
     last4,
   };
+  // Something usually on Aadhaar came back empty: log what Cashfree sent (field names and
+  // lengths only, never the values) so the cause can be seen in the server log.
+  const missing = ["dob", "gender"].filter((k) => !mapped[k]);
+  if (!mapped.address.line1 && !mapped.address.city) missing.push("address");
+  if (!mapped.photo) missing.push("photo");
+  if (missing.length) console.warn(`[DIGILOCKER] Aadhaar details missing (${missing.join(", ")}). Cashfree sent: ${replyShape(doc)}`);
+  return mapped;
 }
 
 // A saved verification, cleaned again when it is used: placeholders such as "-" (saved by

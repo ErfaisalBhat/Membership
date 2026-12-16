@@ -109,6 +109,11 @@ function periodLabel(member) {
   return a === b ? String(a) : `${a}-${String(b).slice(-2)}`;
 }
 
+// IDs the member held before plan changes, oldest first (planHistory is kept in that order).
+function previousMembershipIds(member) {
+  return (member.planHistory || []).map((p) => p.membershipId).filter(Boolean);
+}
+
 function addressText(member) {
   const a = member.address || {};
   return [a.line1, a.line2, a.city, a.state, a.pincode, "India"].map((s) => String(s || "").trim()).filter(Boolean).join(", ");
@@ -244,11 +249,15 @@ async function drawBack(doc, member) {
   const label = (text, y) => line(doc, text, L, y, { font: BOLD, size: LS, color: LABEL });
 
   let y = T + 7.5 * S;
+  // The date the person first joined, and every membership ID they have held: the current one
+  // first, then the previous ones (after plan changes, e.g. Conference -> Annual), oldest first.
   label("Date of Membership", y);
   line(doc, dottedDate(member.joinDate), VX, y, { size: VS });
   y += step;
-  label("Membership ID", y);
-  line(doc, member.membershipId, VX, y, { font: BOLD, size: VS, color: NAVY, spacing: 0.25 });
+  label("Membership ID/s", y);
+  line(doc, [member.membershipId, ...previousMembershipIds(member)].join(", "), VX, y, {
+    font: BOLD, size: VS, color: NAVY, spacing: 0.25, width: VW, minSize: 4.6,
+  });
   y += step;
 
   // Address: up to 3 lines; the font shrinks if it needs more.

@@ -7,6 +7,8 @@ import Pagination from "../ui/Pagination";
 import { Alert, EmptyState, Spinner, inputClass } from "../ui/form";
 
 export default function PublicMembersPage() {
+  // Today's date in India, dd/mm/yyyy.
+  const asOn = new Date().toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric" });
   const { config } = useConfig();
   const [searchInput, setSearchInput] = useState("");
   const [filters, setFilters] = useState({ search: "", type: "", status: "" });
@@ -48,8 +50,8 @@ export default function PublicMembersPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-10 sm:px-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Members directory</h1>
-        <p className="mt-1 text-sm text-slate-500">Members of the Society. Contact details are never shown.</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Members Directory</h1>
+        <p className="mt-1 text-sm text-slate-500">The list of members registered with the organization as on {asOn}</p>
       </div>
 
       <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-xs sm:flex-row">
@@ -73,6 +75,7 @@ export default function PublicMembersPage() {
           <option value="">All statuses</option>
           <option value="ACTIVE">Active</option>
           <option value="EXPIRED">Expired</option>
+          <option value="INACTIVE">Debarred</option>
         </select>
       </div>
 

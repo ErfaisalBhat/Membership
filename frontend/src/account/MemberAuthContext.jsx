@@ -4,8 +4,8 @@ import { api, memberTokenStore } from "../api/client";
 // Remembers the logged-in member (their own account, not the admin).
 const MemberAuthContext = createContext(null);
 
-// Why the server refused the member: debarred, or their plan was switched off by the admin
-// (e.g. Conference members). { title, message } for the login page, or null for other errors.
+// Why the server refused the member: debarred, or their access was disabled by the admin.
+// { title, message } for the login page, or null for other errors.
 const NOTICE_TITLES = { DEBARRED: "Membership Debarred", ACCESS_DISABLED: "Access Disabled" };
 export const loginNotice = (code, message) => (NOTICE_TITLES[code] ? { title: NOTICE_TITLES[code], message } : null);
 

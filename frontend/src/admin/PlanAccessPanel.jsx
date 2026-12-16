@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
+import { reloadConfig } from "../api/useConfig";
 import { buttonClass } from "../ui/form";
 
-// Card in the Dashboard's key-figures row: switch all members of a plan (Conference members) off or
-// on at once. Off: they cannot log in or download their ID card, and their card shows "Access
-// disabled" when scanned. Each member can also be disabled on the Members page.
+// Card in the Dashboard's key-figures row: switch a plan (Conference) off or on. Off: the plan is
+// not shown on the website and nobody can apply for it. Its existing members are not affected:
+// they keep logging in, downloading their ID card and renewing.
 export default function PlanAccessPanel() {
   const [plans, setPlans] = useState(null);
   const [message, setMessage] = useState(null);
@@ -19,15 +20,16 @@ export default function PlanAccessPanel() {
   async function toggle(p) {
     const enabled = !p.enabled;
     const question = enabled
-      ? `Enable all ${p.label}s?\n\nThey will be able to log in and download their ID card again, and their card will show as valid when scanned. You can disable them again at any time.`
-      : `Disable all ${p.label}s?\n\nThey will not be able to log in or download their ID card, and their card will show "Access disabled" when scanned. You can enable them again at any time.`;
+      ? `Enable the ${p.label} plan?\n\nThe plan will be open for new applications.`
+      : `Disable the ${p.label} plan?\n\nThe plan will be closed for new applications. Existing members are not affected.`;
     if (!window.confirm(question)) return;
     setMessage(null);
     setBusy(p.key);
     try {
       const res = await api("/admin/plan-access", { method: "PUT", json: { type: p.key, enabled } });
       setPlans(res.plans);
-      setMessage({ kind: "success", text: `${p.label}s ${enabled ? "enabled" : "disabled"}.` });
+      reloadConfig().catch(() => {}); // the plan list on the website pages of this browser
+      setMessage({ kind: "success", text: `${p.label} plan ${enabled ? "enabled" : "disabled"}.` });
     } catch (err) {
       setMessage({ kind: "error", text: err.message });
     } finally {
@@ -46,10 +48,10 @@ export default function PlanAccessPanel() {
       className="flex flex-col rounded-md border border-slate-200 bg-white px-3.5 py-2"
       title={
         message?.text ||
-        (p.enabled ? `${p.label}s can log in and download their ID card.` : `${p.label}s cannot log in or download their ID card.`)
+        (p.enabled ? "Open for new applications." : "Closed for new applications. Existing members are not affected.")
       }
     >
-      <span className="truncate text-[10px] font-medium uppercase tracking-wide text-slate-500">{p.label}s</span>
+      <span className="truncate text-[10px] font-medium uppercase tracking-wide text-slate-500">{p.label} plan</span>
       <span className="mt-0.5 flex items-center gap-2.5 leading-6">
         <span
           className={`rounded-full px-2 py-0.5 text-xs font-medium ${

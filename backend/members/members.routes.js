@@ -3,7 +3,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Member = require("./Member");
 const { requireAdmin } = require("../auth/requireAdmin");
-const { MEMBERSHIP_TYPES, isMembershipType, isAdminOnlyType } = require("../config/membership");
+const { MEMBERSHIP_TYPES, isMembershipType, isAdminOnlyType, PLAN_CHANGES } = require("../config/membership");
 const { validateMember, validatePayment } = require("./validateMember");
 const { idInUse, nextMembershipId, normalizeMembershipId, membershipIdProblem } = require("./membershipId");
 const { computeExpiry, todayIST } = require("../shared/dates");
@@ -12,7 +12,6 @@ const { serializeMember, serializeRow } = require("./serialize");
 const { renewalPeriod } = require("./renewal");
 const { addPayment } = require("../payments/service");
 const { currentSecretarySignature } = require("../settings/secretarySignature");
-const { disabledPlans } = require("../settings/planAccess");
 const Application = require("../join/Application");
 const { generateIdCard } = require("../idcard/idCard");
 const { generateReceipt } = require("../idcard/receipt");
@@ -70,8 +69,8 @@ async function idProblem(membershipId, exceptId = null) {
   return (await idInUse(membershipId, exceptId)) ? ID_TAKEN : "";
 }
 
-// Members whose access is disabled: one by one (accessDisabled) or their whole plan switched off.
-const accessDisabledFilter = () => ({ $or: [{ accessDisabled: true }, { membershipType: { $in: disabledPlans() } }] });
+// Members whose access the admin disabled.
+const accessDisabledFilter = () => ({ accessDisabled: true });
 
 // The admin list filter, plus ?access=disabled.
 function adminMemberFilter(query) {
@@ -134,10 +133,10 @@ router.post("/", memberUpload, async (req, res) => {
 
   const { data, errors } = validateMember(input, { files });
   Object.assign(errors, await checkFileContents(files));
-  // One person, one plan: someone who is already a member changes plan with Upgrade / Downgrade.
+  // One person, one plan: someone who is already a member changes plan with Change Membership.
   const existing = !errors.email && (await memberWithEmail(data.email));
   if (existing) {
-    errors.email = `This person is already a member (${existing.membershipId}). Open that member and use "Upgrade / Downgrade plan" to change their plan.`;
+    errors.email = `This person is already a member (${existing.membershipId}). Open that member and use "Change Membership" to change their plan.`;
   }
   // Membership ID typed by the admin (optional): empty = the next number automatically.
   const typedId = normalizeMembershipId(input.membershipId);
@@ -283,7 +282,8 @@ router.post("/:id/renew", async (req, res) => {
 });
 
 // POST /api/members/:id/change-plan  { membershipType, amount, mode, reference, date }
-// Upgrade / downgrade: the member moves to another plan on this same record. The current plan
+// Change Membership: the member moves to another plan on this same record (paid plans only go up,
+// Conference -> Annual -> Life; see PLAN_CHANGES in config/membership.js). The current plan
 // ends on the change (payment) date and goes to planHistory; its membership ID and the QR of its
 // ID card are retired. The new plan gets a brand-new ID and its validity runs from that date.
 router.post("/:id/change-plan", async (req, res) => {
@@ -301,6 +301,10 @@ router.post("/:id/change-plan", async (req, res) => {
   // The Institutional plan has other details (contact person, PAN) than a person's plans.
   else if (member.membershipType === "INSTITUTIONAL") errors.membershipType = "An institution can only hold the Institutional plan.";
   else if (newType === "INSTITUTIONAL") errors.membershipType = "The Institutional plan is for institutions. Register the institution as a new member.";
+  // Paid plans only go up: Conference -> Annual -> Life.
+  else if (!(PLAN_CHANGES[member.membershipType] || []).includes(newType)) {
+    errors.membershipType = `${MEMBERSHIP_TYPES[member.membershipType].label}ship cannot be changed to ${MEMBERSHIP_TYPES[newType].label}ship. Memberships can only be upgraded: Conference → Annual → Life.`;
+  }
   // People registered earlier may have a separate record for the new plan.
   else if (await Member.exists({ email: member.email, membershipType: newType, _id: { $ne: member._id } })) {
     errors.membershipType = "This person already has a separate record with this plan (from before). Open that record instead.";

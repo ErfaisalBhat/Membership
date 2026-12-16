@@ -259,15 +259,6 @@ export default function MemberDetailPage() {
                 Administration.
               </p>
             )}
-            {!member.accessDisabled && member.planAccessDisabled && (
-              <p className="mt-2 text-sm text-red-700">
-                <span className="font-semibold">Access disabled:</span> all {member.typeLabel}s are switched off, so this member cannot log in or
-                download the ID card.{" "}
-                <Link to="/admin" className="text-brand-700 underline hover:text-brand-800">
-                  Change on the Dashboard
-                </Link>
-              </p>
-            )}
 
             <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-slate-100 pt-4 sm:grid-cols-4">
               <Fact label="Membership No." mono>
@@ -439,7 +430,7 @@ export default function MemberDetailPage() {
           </Card>
 
           {member.remarks && (
-            <Card title="Remarks">
+            <Card title="Office Use Only">
               <p className="whitespace-pre-line text-sm text-slate-800">{member.remarks}</p>
             </Card>
           )}
@@ -466,7 +457,7 @@ export default function MemberDetailPage() {
           <Card title="Administration" padded={false}>
             <div className="divide-y divide-slate-100">
               {member.status !== "INACTIVE" && (
-                <Collapsible key={`plan-${member.membershipId}`} title="Upgrade / Downgrade plan" description="Move to another plan with a new ID">
+                <Collapsible key={`plan-${member.membershipId}`} title="Change Membership" description="Upgrade to a higher plan with a new ID">
                   <ChangePlanPanel key={member.membershipId} member={member} config={config} onDone={updated} />
                 </Collapsible>
               )}
@@ -485,13 +476,12 @@ export default function MemberDetailPage() {
                 <StatusPanel member={member} onDone={updated} />
               </Collapsible>
 
-              <Collapsible
-                key={`access-${member.accessDisabled}`}
-                title={member.accessDisabled ? "Enable access" : "Disable access"}
-                description={member.accessDisabled ? "Let this member log in and get the ID card again" : "Stop log-in and ID card, without debarring"}
-              >
-                <AccessPanel member={member} onDone={updated} />
-              </Collapsible>
+              {/* Disabling a member's access is no longer offered; one disabled earlier can be enabled here. */}
+              {member.accessDisabled && (
+                <Collapsible key="access-enable" title="Enable access" description="Let this member log in and get the ID card again">
+                  <AccessPanel member={member} onDone={updated} />
+                </Collapsible>
+              )}
             </div>
           </Card>
         </div>

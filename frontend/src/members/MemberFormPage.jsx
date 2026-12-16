@@ -5,6 +5,7 @@ import { typeInfo, useConfig } from "../api/useConfig";
 import { isoDate, todayISO } from "../shared/format";
 import { emptyPerson, setIn } from "../shared/formState";
 import { digitsOnly } from "../shared/inputRules";
+import { WAIVED, withMode } from "../shared/payment";
 import DateInput from "../ui/DateInput";
 import { Alert, Field, PageHeader, Section, Spinner, buttonClass, inputClass } from "../ui/form";
 import PersonFields from "./PersonFields";
@@ -43,7 +44,7 @@ function fromMember(m) {
 }
 
 // Admin: add a member (records the first payment) or edit one.
-// One person, one plan: an existing member changes plan with "Upgrade / Downgrade plan" on
+// One person, one plan: an existing member changes plan with "Change Membership" on
 // their page, not by adding another record here.
 export default function MemberFormPage() {
   const { id } = useParams();
@@ -93,16 +94,17 @@ export default function MemberFormPage() {
       let next = { ...f, membershipType: newType };
       const oldFee = typeInfo(config, f.membershipType)?.fee;
       const newFee = typeInfo(config, newType)?.fee;
-      // Fill in the fee unless the admin already typed a different amount.
-      if (f.payment.amount === "" || Number(f.payment.amount) === oldFee) {
+      // Fill in the fee unless the admin already typed a different amount (or waived it: ₹0).
+      if (f.payment.mode !== WAIVED && (f.payment.amount === "" || Number(f.payment.amount) === oldFee)) {
         next = setIn(next, "payment.amount", newFee ?? "");
       }
       // Honorary / Emeritus are conferred free: nothing is paid.
       if (typeInfo(config, newType)?.adminOnly) {
         next = setIn(next, "payment.amount", 0);
-        next = setIn(next, "payment.mode", "Waived");
-      } else if (typeInfo(config, f.membershipType)?.adminOnly && f.payment.mode === "Waived") {
+        next = setIn(next, "payment.mode", WAIVED);
+      } else if (typeInfo(config, f.membershipType)?.adminOnly && f.payment.mode === WAIVED) {
         next = setIn(next, "payment.mode", "");
+        next = setIn(next, "payment.amount", newFee ?? "");
       }
       return next;
     });
@@ -127,7 +129,9 @@ export default function MemberFormPage() {
       const res = await api(isEdit ? `/members/${id}` : "/members", { method: isEdit ? "PUT" : "POST", form: fd });
       let flash = isEdit ? "Member details saved." : `Member registered with ID ${res.member.membershipId}.`;
       if (!isEdit && res.email) {
-        if (res.email.sent && !res.email.simulated) flash += ` The ID card and receipt were emailed to ${res.member.email}.`;
+        if (res.email.sent && !res.email.simulated) {
+          flash += ` The ID card${form.payment.mode === WAIVED ? " was" : " and receipt were"} emailed to ${res.member.email}.`;
+        }
         else if (res.email.simulated) flash += " (Email is in log mode on the server, so no email was sent.)";
         else flash += ` The welcome email could not be sent: ${res.email.error}`;
       }
@@ -150,8 +154,8 @@ export default function MemberFormPage() {
     <form onSubmit={submit} noValidate className="mx-auto max-w-3xl">
       <div ref={topRef}>
         <PageHeader
-          title={isEdit ? "Edit member" : "Add member"}
-          subtitle={isEdit ? membershipId : "Register a member who applied on paper or paid at the office."}
+          title={isEdit ? "Edit member" : "Add Member"}
+          subtitle={isEdit ? membershipId : "Register a member whose application was submitted offline or whose payment was made at the office."}
           back={
             <Link to={cancelTo} className="text-sm text-slate-500 hover:text-slate-800">
               ← {isEdit ? "Back to member" : "Members"}
@@ -169,7 +173,7 @@ export default function MemberFormPage() {
             htmlFor="membershipType"
             required
             error={errors.membershipType}
-            hint={isEdit ? 'To change the plan, use "Upgrade / Downgrade plan" on the member\'s page.' : undefined}
+            hint={isEdit ? 'To change the plan, use "Change Membership" on the member\'s page.' : undefined}
           >
             <select id="membershipType" className={inputClass(errors.membershipType)} value={type} disabled={isEdit} onChange={(e) => changeType(e.target.value)}>
               <option value="">Select…</option>
@@ -230,21 +234,40 @@ export default function MemberFormPage() {
                     maxLength={7}
                     className={inputClass(errors["payment.amount"])}
                     value={form.payment.amount}
+                    disabled={form.payment.mode === WAIVED}
                     onChange={(e) => set("payment.amount", digitsOnly(e.target.value, 7))}
                   />
                 </Field>
-                <Field label="Payment mode" htmlFor="payment.mode" required error={errors["payment.mode"]}>
-                  <select id="payment.mode" className={inputClass(errors["payment.mode"])} value={form.payment.mode} onChange={(e) => set("payment.mode", e.target.value)}>
+                <Field
+                  label="Payment mode"
+                  htmlFor="payment.mode"
+                  required
+                  error={errors["payment.mode"]}
+                  hint={form.payment.mode === WAIVED ? "Fee waived: amount ₹0, no receipt is issued." : undefined}
+                >
+                  <select
+                    id="payment.mode"
+                    className={inputClass(errors["payment.mode"])}
+                    value={form.payment.mode}
+                    onChange={(e) => {
+                      const mode = e.target.value;
+                      setForm((f) => ({ ...f, payment: withMode(f.payment, mode, typeInfo(config, f.membershipType)?.fee) }));
+                      clearError("payment.mode");
+                      clearError("payment.amount");
+                    }}
+                  >
                     <option value="">Select…</option>
                     {config.paymentModes.map((m) => (
                       <option key={m}>{m}</option>
                     ))}
                   </select>
                 </Field>
-                <Field label="Transaction / receipt reference" htmlFor="payment.reference" error={errors["payment.reference"]} hint="UTR, UPI reference, cheque or receipt number.">
-                  <input id="payment.reference" className={inputClass(errors["payment.reference"])} value={form.payment.reference} onChange={(e) => set("payment.reference", e.target.value)} />
-                </Field>
-                <Field label="Payment date" htmlFor="payment.date" required error={errors["payment.date"]}>
+                {form.payment.mode !== WAIVED && (
+                  <Field label="Transaction / receipt reference" htmlFor="payment.reference" error={errors["payment.reference"]} hint="UTR, UPI reference, cheque or receipt number.">
+                    <input id="payment.reference" className={inputClass(errors["payment.reference"])} value={form.payment.reference} onChange={(e) => set("payment.reference", e.target.value)} />
+                  </Field>
+                )}
+                <Field label={form.payment.mode === WAIVED ? "Date" : "Payment date"} htmlFor="payment.date" required error={errors["payment.date"]}>
                   <DateInput
                     id="payment.date"
                     max={todayISO()}
@@ -257,7 +280,7 @@ export default function MemberFormPage() {
               </Section>
             )}
 
-            <Section title={isEdit ? "Directory and remarks" : "Remarks"}>
+            <Section title={isEdit ? "Directory and Office Use" : "Office Use Only"}>
               {/* New members are always listed; the office can take one off (or list an older member) here. */}
               {isEdit && (
                 <label className="flex items-start gap-3 sm:col-span-2">
@@ -272,7 +295,7 @@ export default function MemberFormPage() {
                   </span>
                 </label>
               )}
-              <Field label="Remarks (internal)" htmlFor="remarks" error={errors.remarks} className="sm:col-span-2">
+              <Field label="Remarks (Office Use)" htmlFor="remarks" error={errors.remarks} className="sm:col-span-2">
                 <textarea id="remarks" rows={3} maxLength={500} className={inputClass(errors.remarks)} value={form.remarks} onChange={(e) => set("remarks", e.target.value)} />
               </Field>
             </Section>

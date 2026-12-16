@@ -119,7 +119,7 @@ connectDB()
   .then(() => require("./members/Member").syncIndexes())
   .then(loadFees) // fees set by the admin replace the ones in config/membership.js
   .then(loadSecretarySignature) // the Secretary's signature for cards of new members
-  .then(loadPlanAccess) // plans the admin has switched off (Conference members)
+  .then(loadPlanAccess) // plans the admin has switched off (closed to new sign-ups)
   .then(() => {
     app.listen(PORT, HOST, () => {
       console.log(`Membership API running on http://localhost:${PORT}`);

@@ -68,13 +68,15 @@ function required(errors, key, value, message, max = 100) {
 }
 
 function validatePayment(input, errors, { defaultDate, prefix = "payment" }) {
-  const amount = Number(s(input.amount));
-  if (s(input.amount) === "" || !Number.isFinite(amount) || amount < 0) {
-    errors[`${prefix}.amount`] = "Enter the amount received.";
-  }
   const mode = s(input.mode);
   if (!PAYMENT_MODES.includes(mode)) errors[`${prefix}.mode`] = "Select the payment mode.";
-  const reference = s(input.reference);
+  // Waived: nothing was paid, so the amount is 0, there is no reference and no receipt is made.
+  const waived = mode === "Waived";
+  const amount = waived ? 0 : Number(s(input.amount));
+  if (!waived && (s(input.amount) === "" || !Number.isFinite(amount) || amount < 0)) {
+    errors[`${prefix}.amount`] = "Enter the amount received.";
+  }
+  const reference = waived ? "" : s(input.reference);
   if (reference.length > 100) errors[`${prefix}.reference`] = "Must be at most 100 characters.";
 
   let date = defaultDate;

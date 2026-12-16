@@ -41,7 +41,8 @@ export function typeInfo(config, key) {
 }
 
 // The plans people can apply for on the website. Honorary and Emeritus (adminOnly) are
-// conferred by the Society and added by the admin only.
+// conferred by the Society and added by the admin only; a plan the admin has switched off on the
+// Dashboard (closed) is not offered at all.
 export function joinableTypes(config) {
-  return (config?.membershipTypes || []).filter((t) => !t.adminOnly);
+  return (config?.membershipTypes || []).filter((t) => !t.adminOnly && !t.closed);
 }

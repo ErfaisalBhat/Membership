@@ -20,7 +20,7 @@ function LoginView() {
   const { requestCode, verifyCode, debarredNotice, setDebarredNotice } = useMemberAuth();
   const { config } = useConfig();
   const [step, setStep] = useState("email");
-  // A debarred member (or one whose plan is switched off) gets this message instead of a login code.
+  // A debarred member (or one whose access is disabled) gets this message instead of a login code.
   const verifyOrStop = async (email, code) => {
     try {
       await verifyCode(email, code);
@@ -305,7 +305,7 @@ function RenewCard({ account, onUpdated, renewRequest = 0 }) {
         ) : (
           <p className="text-sm text-slate-600">
             {renewal.reason}
-            {renewal.opensOn && ` You can renew from ${formatDate(renewal.opensOn)}.`}
+            {renewal.opensOn && ` You can renew on or after ${formatDate(renewal.opensOn)}.`}
           </p>
         )}
       </div>

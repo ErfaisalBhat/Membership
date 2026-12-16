@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ApiError, api } from "../api/client";
 import { formatDate, todayISO } from "../shared/format";
 import { digitsOnly } from "../shared/inputRules";
+import { WAIVED, withMode } from "../shared/payment";
 import DateInput from "../ui/DateInput";
 import { Alert, Field, buttonClass, inputClass } from "../ui/form";
 
@@ -14,9 +15,11 @@ export default function RenewPanel({ member, config, onDone }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => {
-    setForm((f) => ({ ...f, [k]: e.target.value }));
-    setErrors((er) => ({ ...er, [`payment.${k}`]: undefined }));
+    const v = e.target.value;
+    setForm((f) => (k === "mode" ? withMode(f, v, fee) : { ...f, [k]: v }));
+    setErrors((er) => ({ ...er, [`payment.${k}`]: undefined, ...(k === "mode" && { "payment.amount": undefined }) }));
   };
+  const waived = form.mode === WAIVED;
 
   async function submit(e) {
     e.preventDefault();
@@ -25,7 +28,7 @@ export default function RenewPanel({ member, config, onDone }) {
     try {
       const res = await api(`/members/${member._id}/renew`, { method: "POST", json: form });
       let msg = `Membership renewed. Now valid till ${formatDate(res.member.expiryDate)}.`;
-      if (res.email?.sent && !res.email.simulated) msg += " The updated ID card and receipt were emailed to the member.";
+      if (res.email?.sent && !res.email.simulated) msg += ` The updated ID card${waived ? " was" : " and receipt were"} emailed to the member.`;
       else if (res.email && !res.email.sent) msg += ` The email could not be sent: ${res.email.error}`;
       onDone(res.member, msg);
     } catch (err) {
@@ -53,6 +56,7 @@ export default function RenewPanel({ member, config, onDone }) {
             maxLength={7}
             className={inputClass(errors["payment.amount"])}
             value={form.amount}
+            disabled={waived}
             onChange={(e) => set("amount")({ target: { value: digitsOnly(e.target.value, 7) } })}
           />
         </Field>
@@ -64,10 +68,12 @@ export default function RenewPanel({ member, config, onDone }) {
             ))}
           </select>
         </Field>
-        <Field label="Reference" htmlFor="r-ref" error={errors["payment.reference"]}>
-          <input id="r-ref" className={inputClass(errors["payment.reference"])} value={form.reference} onChange={set("reference")} />
-        </Field>
-        <Field label="Payment date" htmlFor="r-date" required error={errors["payment.date"]}>
+        {!waived && (
+          <Field label="Reference" htmlFor="r-ref" error={errors["payment.reference"]}>
+            <input id="r-ref" className={inputClass(errors["payment.reference"])} value={form.reference} onChange={set("reference")} />
+          </Field>
+        )}
+        <Field label={waived ? "Date" : "Payment date"} htmlFor="r-date" required error={errors["payment.date"]}>
           <DateInput
             id="r-date"
             max={todayISO()}
@@ -79,8 +85,9 @@ export default function RenewPanel({ member, config, onDone }) {
         </Field>
       </div>
       <button type="submit" className={`${buttonClass.primary} w-full`} disabled={busy}>
-        {busy ? "Renewing…" : "Record payment and renew"}
+        {busy ? "Renewing…" : waived ? "Renew (fee waived)" : "Record payment and renew"}
       </button>
+      {waived && <p className="text-xs text-slate-500">Fee waived: amount ₹0, no receipt is issued.</p>}
     </form>
   );
 }

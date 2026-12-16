@@ -7,11 +7,11 @@ import Pagination from "../ui/Pagination";
 import { Alert, EmptyState, PageHeader, Spinner, buttonClass, inputClass } from "../ui/form";
 
 const TABS = [
-  ["PENDING", "Paid, awaiting review"],
+  ["PENDING", "Pending Review"],
 ];
 
 const EMPTY = {
-  PENDING: "No applications are waiting for review.",
+  PENDING: "No applications pending review.",
   UNPAID: "No applicants are waiting to pay.",
 };
 
@@ -59,8 +59,8 @@ export default function ApplicationsPage() {
   return (
     <div>
       <PageHeader
-        title="Applications"
-        subtitle="People who applied on the website. Applicants pay first; review each paid application, and when you approve it they become members and get their ID card by email."
+        title="Membership Approvals"
+        subtitle="Review membership applications submitted through the portal. Only applications with completed payment are available for review. When you approve an application, the applicant becomes a member and their membership ID card is generated and sent to the member."
         actions={
           <Link to="/admin/applications/signature" className={buttonClass.secondary}>
             Signature

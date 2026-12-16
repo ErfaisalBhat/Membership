@@ -18,6 +18,7 @@ const digilockerHealth = require("../digilocker/health");
 const { MESSAGES: DIGILOCKER_MESSAGES } = require("../digilocker/errors");
 const { DIGILOCKER_TYPES } = require("../config/membership");
 const panCheck = require("../pan/service");
+const { isPlanDisabled } = require("../settings/planAccess");
 
 // Public sign-up (details, then payment):
 //   1. POST /otp                  email -> 6-digit code by email (refused if already a member)
@@ -81,6 +82,15 @@ function alreadyApplied(type) {
   return {
     code: "ALREADY_APPLIED",
     message: `You have already applied for ${label} with this email address. Your application is being reviewed by the Membership Section and we will email you once it has been reviewed. You can still apply for a different plan.`,
+  };
+}
+
+// The plan is switched off by the admin (settings/planAccess.js): not open for new sign-ups.
+function PLAN_CLOSED(type) {
+  const label = MEMBERSHIP_TYPES[type] ? MEMBERSHIP_TYPES[type].label : "this plan";
+  return {
+    code: "PLAN_CLOSED",
+    message: `${label}ship is currently closed for new applications.`,
   };
 }
 
@@ -194,6 +204,13 @@ router.post("/application", joinWriteLimiter, requireJoin, memberUpload, async (
   const oldReference = paidOrder ? null : await unusedPaymentReference(req.joinEmail);
   if (paidOrder) input.membershipType = paidOrder.membershipType;
   if (oldReference) input.membershipType = oldReference.membershipType;
+
+  // A plan the admin has switched off takes no new applications (an applicant who already paid
+  // for it may still finish theirs).
+  if (!paidOrder && !oldReference && isPlanDisabled(input.membershipType)) {
+    await removeUploaded(files);
+    return res.status(400).json(PLAN_CLOSED(input.membershipType));
+  }
 
   // Filled from Aadhaar through DigiLocker: the locked fields always come from our own
   // verified record, never from what the browser sent.
@@ -388,6 +405,7 @@ router.post("/application/checkout", joinWriteLimiter, requireJoin, async (req, 
     );
   }
   if (await Member.exists({ email: req.joinEmail })) return res.status(409).json(MEMBER_EXISTS);
+  if (isPlanDisabled(application.membershipType)) return res.status(400).json(PLAN_CLOSED(application.membershipType));
   res.json({ checkout: await startCheckout({ purpose: "NEW", application }) });
 });
 

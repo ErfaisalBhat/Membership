@@ -37,8 +37,9 @@ const PAYMENT_MODES = ["UPI", "Bank Transfer", "Cash", "Cheque", "Card", "Waived
 // Renewal reminder emails are sent this many days before expiry.
 const REMINDER_DAYS = [30, 7];
 
-// Members can renew online once their membership is this close to expiry (or already expired).
-const RENEWAL_WINDOW_DAYS = 60;
+// Online renewal opens this many days after the current membership period started (the
+// registration date in the first year), and stays open once the membership has expired.
+const RENEWAL_OPENS_AFTER_DAYS = 90;
 
 // Approved online applications that are not paid within this many days of approval
 // are cancelled (and their files deleted). Applications waiting for review are kept.
@@ -97,16 +98,34 @@ const isMembershipType = (key) => typeof key === "string" && Object.hasOwn(MEMBE
 // Plans only the admin can give (Honorary, Emeritus): nobody can apply or pay for them online.
 const isAdminOnlyType = (key) => isMembershipType(key) && !!MEMBERSHIP_TYPES[key].adminOnly;
 
+// Change Membership: a person's paid plan can only go up this path, never down (a step may be
+// skipped: Conference -> Life is allowed). Honorary and Emeritus can be conferred on anyone.
+// Institutional members keep the Institutional plan.
+const UPGRADE_PATH = ["CONFERENCE", "ANNUAL", "LIFE"];
+
+// The plans a member on `from` can be moved to.
+function planChangeTargets(from) {
+  if (from === "INSTITUTIONAL") return [];
+  const conferred = Object.keys(MEMBERSHIP_TYPES).filter((k) => MEMBERSHIP_TYPES[k].adminOnly && k !== from);
+  const step = UPGRADE_PATH.indexOf(from);
+  // Honorary / Emeritus (or any plan not on the path): any plan of a person, as before.
+  if (step === -1) return Object.keys(MEMBERSHIP_TYPES).filter((k) => k !== from && k !== "INSTITUTIONAL");
+  return [...UPGRADE_PATH.slice(step + 1), ...conferred];
+}
+const PLAN_CHANGES = Object.fromEntries(Object.keys(MEMBERSHIP_TYPES).map((k) => [k, planChangeTargets(k)]));
+
 module.exports = {
   MEMBERSHIP_TYPES,
   isMembershipType,
   isAdminOnlyType,
+  UPGRADE_PATH,
+  PLAN_CHANGES,
   STATUSES,
   GENDERS,
   ID_PROOF_TYPES,
   PAYMENT_MODES,
   REMINDER_DAYS,
-  RENEWAL_WINDOW_DAYS,
+  RENEWAL_OPENS_AFTER_DAYS,
   PENDING_APPLICATION_DAYS,
   DIGILOCKER_TYPES,
   PAYMENT_PAGES,

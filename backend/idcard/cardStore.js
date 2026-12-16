@@ -12,8 +12,9 @@ const drive = require("../documents/drive");
 const pick = (v) => (v && typeof v.toObject === "function" ? v.toObject() : v);
 
 // Change when the way cards are drawn changes, so the copies in Drive are replaced
-// (2: signature backgrounds also removed from shadowed / unevenly lit photos).
-const CARD_DESIGN = 2;
+// (2: signature backgrounds also removed from shadowed / unevenly lit photos;
+//  4: after a plan change the back shows the previous membership IDs).
+const CARD_DESIGN = 4;
 
 // Everything printed on the card.
 function fingerprint(member) {
@@ -21,7 +22,8 @@ function fingerprint(member) {
   const data = [
     CARD_DESIGN,
     member.membershipId, member.membershipType, member.name, member.fatherName, member.contactPerson,
-    member.dob, member.joinDate, member.expiryDate, pick(member.address), member.whatsapp,
+    member.dob, member.joinDate, member.expiryDate,
+    (member.planHistory || []).map((p) => p.membershipId), pick(member.address), member.whatsapp,
     member.verifyToken, member.secretarySignature,
     docs.photo && docs.photo.filename, docs.signature && docs.signature.filename,
   ];

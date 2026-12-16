@@ -9,7 +9,7 @@ const VERDICT = {
   ACTIVE: { title: "Valid membership", tone: "border-green-200 bg-green-50 text-green-900", icon: "check", iconTone: "bg-green-600" },
   EXPIRED: { title: "Membership expired", tone: "border-amber-200 bg-amber-50 text-amber-900", icon: "refresh", iconTone: "bg-amber-500" },
   INACTIVE: { title: "Member debarred", tone: "border-slate-200 bg-slate-100 text-slate-800", icon: "close", iconTone: "bg-slate-500" },
-  // A plan whose members the admin has switched off (e.g. Conference members).
+  // A member whose access the admin has disabled.
   DISABLED: { title: "Access disabled", tone: "border-slate-200 bg-slate-100 text-slate-800", icon: "close", iconTone: "bg-slate-500" },
   // The card of a plan that was changed (upgrade / downgrade).
   REPLACED: { title: "Card no longer valid", tone: "border-red-200 bg-red-50 text-red-900", icon: "close", iconTone: "bg-red-600" },

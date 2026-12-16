@@ -3,21 +3,15 @@ const Session = require("./Session");
 const Member = require("../members/Member");
 const { hashToken, bearerToken } = require("./requireAdmin");
 const { accessBlocked } = require("../settings/planAccess");
-const { typeLabel } = require("../members/serialize");
 
 const MEMBER_SESSION_HOURS = 24;
 
 // Shown on the member login page to a debarred member (they cannot log in).
 const DEBARRED_MESSAGE =
   "Your membership has been debarred, so you cannot log in to the member account. Please contact the membership office for more information.";
-// Shown to a member of a plan the admin has switched off (e.g. Conference members).
-const PLAN_DISABLED_MESSAGE = (label) =>
-  `Access for ${label}s has been disabled by the Society, so you cannot log in to the member account or download your ID card. Please contact the membership office for more information.`;
-// Why this member cannot log in: their own access was disabled, or their plan is switched off.
-const ACCESS_DISABLED_MESSAGE = (member) =>
-  member.accessDisabled
-    ? "Your access has been disabled by the Society, so you cannot log in to the member account or download your ID card. Please contact the membership office for more information."
-    : PLAN_DISABLED_MESSAGE(typeLabel(member.membershipType));
+// Shown to a member whose access the admin has disabled.
+const ACCESS_DISABLED_MESSAGE = () =>
+  "Your access has been disabled by the Society, so you cannot log in to the member account or download your ID card. Please contact the membership office for more information.";
 const JOIN_SESSION_HOURS = 24;
 
 async function createSession(kind, subject, hours) {
@@ -50,7 +44,7 @@ async function requireMember(req, res, next) {
     await endSession(bearerToken(req));
     return res.status(401).json({ message: DEBARRED_MESSAGE, code: "DEBARRED" });
   }
-  // The admin disabled this member's access (or switched their plan off) while logged in: same.
+  // The admin disabled this member's access while logged in: same.
   if (accessBlocked(member)) {
     await endSession(bearerToken(req));
     return res.status(401).json({ message: ACCESS_DISABLED_MESSAGE(member), code: "ACCESS_DISABLED" });

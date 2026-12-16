@@ -5,6 +5,7 @@ import FileViewer from "../ui/FileViewer";
 import { useConfig } from "../api/useConfig";
 import { formatBytes, formatDate, formatMoney, todayISO } from "../shared/format";
 import { digitsOnly } from "../shared/inputRules";
+import { WAIVED, withMode } from "../shared/payment";
 import DateInput from "../ui/DateInput";
 import StatusBadge from "../ui/StatusBadge";
 import Icon from "../ui/icons";
@@ -72,9 +73,11 @@ function RecordPayment({ application, config, onDone }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => {
-    setForm((f) => ({ ...f, [k]: e.target.value }));
-    setErrors((er) => ({ ...er, [`payment.${k}`]: undefined }));
+    const v = e.target.value;
+    setForm((f) => (k === "mode" ? withMode(f, v, application.amount) : { ...f, [k]: v }));
+    setErrors((er) => ({ ...er, [`payment.${k}`]: undefined, ...(k === "mode" && { "payment.amount": undefined }) }));
   };
+  const waived = form.mode === WAIVED;
 
   async function submit(e) {
     e.preventDefault();
@@ -102,6 +105,7 @@ function RecordPayment({ application, config, onDone }) {
             maxLength={7}
             className={inputClass(errors["payment.amount"])}
             value={form.amount}
+            disabled={waived}
             onChange={(e) => set("amount")({ target: { value: digitsOnly(e.target.value, 7) } })}
           />
         </Field>
@@ -113,10 +117,12 @@ function RecordPayment({ application, config, onDone }) {
             ))}
           </select>
         </Field>
-        <Field label="Reference" htmlFor="o-ref" error={errors["payment.reference"]}>
-          <input id="o-ref" className={inputClass(errors["payment.reference"])} value={form.reference} onChange={set("reference")} />
-        </Field>
-        <Field label="Payment date" htmlFor="o-date" required error={errors["payment.date"]}>
+        {!waived && (
+          <Field label="Reference" htmlFor="o-ref" error={errors["payment.reference"]}>
+            <input id="o-ref" className={inputClass(errors["payment.reference"])} value={form.reference} onChange={set("reference")} />
+          </Field>
+        )}
+        <Field label={waived ? "Date" : "Payment date"} htmlFor="o-date" required error={errors["payment.date"]}>
           <DateInput
             id="o-date"
             max={todayISO()}
@@ -128,8 +134,9 @@ function RecordPayment({ application, config, onDone }) {
         </Field>
       </div>
       <button type="submit" className={`${buttonClass.primary} w-full`} disabled={busy}>
-        {busy ? "Registering…" : "Record payment and register"}
+        {busy ? "Registering…" : waived ? "Register (fee waived)" : "Record payment and register"}
       </button>
+      {waived && <p className="text-xs text-slate-500">Fee waived: amount ₹0, no receipt is issued.</p>}
     </form>
   );
 }

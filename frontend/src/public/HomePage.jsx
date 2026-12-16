@@ -16,6 +16,10 @@ const COMPONENT_STYLE = {
 };
 const DEFAULT_STYLE = { badge: "", from: "#334155", to: "#64748b", tint: "#f1f5f9" };
 
+// Columns of the plan cards on wide screens, by the number of plans shown (full class names, so
+// Tailwind keeps them).
+const PLAN_COLUMNS = { 2: "lg:grid-cols-2", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" };
+
 // Icon on each category card.
 const CATEGORY_ICON = { ANNUAL: "id", LIFE: "shield", INSTITUTIONAL: "users", CONFERENCE: "calendar" };
 
@@ -72,7 +76,8 @@ export default function HomePage() {
         <div className="mx-auto max-w-6xl px-4 py-4 sm:px-6">
           <SectionTitle label="Membership Plans" title="Categories of Membership and Prescribed Fees" />
 
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {/* One row on wide screens, however many plans are open (a plan switched off is left out). */}
+          <div className={`mt-3 grid gap-3 sm:grid-cols-2 ${PLAN_COLUMNS[joinableTypes(config).length] || "lg:grid-cols-4"}`}>
             {joinableTypes(config).map((t) => {
               const saving = t.regularFee > t.fee ? t.regularFee - t.fee : 0;
               return (

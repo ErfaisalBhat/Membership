@@ -146,7 +146,7 @@ export default function MembersPage() {
         {!data ? (
           !error && <Spinner />
         ) : data.items.length === 0 ? (
-          <EmptyState>{hasFilters ? "No members match these filters." : "No members yet. Use “Add member” to register the first one."}</EmptyState>
+          <EmptyState>{hasFilters ? "No members match these filters." : "No members yet. Use “Add Members” to register the first one."}</EmptyState>
         ) : (
           <>
             <div className="overflow-x-auto rounded-md border border-slate-200 bg-white">
@@ -177,11 +177,7 @@ export default function MembersPage() {
                       </td>
                       <td className="px-3 py-1.5">
                         <StatusBadge status={m.status} />
-                        {(m.accessDisabled || m.planAccessDisabled) && (
-                          <div className="mt-0.5 text-[11px] font-medium text-red-700">
-                            Access disabled{!m.accessDisabled && " (plan)"}
-                          </div>
-                        )}
+                        {m.accessDisabled && <div className="mt-0.5 text-[11px] font-medium text-red-700">Access disabled</div>}
                       </td>
                       <td className="whitespace-nowrap px-3 py-1.5 tabular-nums">{formatDate(m.joinDate)}</td>
                       <td className="whitespace-nowrap px-3 py-1.5 tabular-nums">{m.expiryDate ? formatDate(m.expiryDate) : "Lifetime"}</td>

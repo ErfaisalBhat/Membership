@@ -11,7 +11,7 @@ const { createSession, endSession, requireMember, MEMBER_SESSION_HOURS, DEBARRED
 const { accessAllowedFilter } = require("../settings/planAccess");
 
 // Debarred memberships (status INACTIVE) cannot log in, nor can members whose access the admin
-// disabled, one by one or for their whole plan (e.g. Conference members, settings/planAccess.js).
+// disabled (Member.accessDisabled).
 const CAN_LOG_IN = () => ({ status: { $ne: "INACTIVE" }, ...accessAllowedFilter() });
 // The person has a membership but none they can log in to: say why.
 async function blocked(res, email) {
@@ -72,7 +72,7 @@ router.post("/otp", loginLimiter, async (req, res) => {
       code: "NOT_MEMBER",
     });
   }
-  // A debarred member (or one whose plan is switched off) is told so here, and no code is sent.
+  // A debarred member (or one whose access is disabled) is told so here, and no code is sent.
   const member = await Member.findOne({ email, ...CAN_LOG_IN() }).select("name contactPerson membershipType").lean();
   if (!member) return blocked(res, email);
   const code = await createCode(email, "LOGIN");
@@ -87,7 +87,7 @@ router.post("/verify", loginLimiter, async (req, res) => {
   await checkCode(email, "LOGIN", req.body && req.body.code);
   // Several plans: the first one is opened; the page then asks which plan to show.
   const member = await Member.findOne({ email, ...CAN_LOG_IN() }).sort({ joinDate: 1, _id: 1 });
-  if (!member && (await Member.exists({ email }))) return blocked(res, email); // debarred / switched off after the code was sent
+  if (!member && (await Member.exists({ email }))) return blocked(res, email); // debarred / access disabled after the code was sent
   if (!member) return res.status(400).json({ message: "This code has expired. Please ask for a new code." });
   const token = await createSession("MEMBER", member._id, MEMBER_SESSION_HOURS);
   res.json({ token, ...(await accountResponse(member)) });

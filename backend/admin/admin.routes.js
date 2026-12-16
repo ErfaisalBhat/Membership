@@ -60,22 +60,15 @@ async function loadById(Model, id, res, label) {
 
 // GET /api/admin/overview — numbers for the admin dashboard cards.
 router.get("/overview", async (req, res) => {
-  const today = todayIST();
-  const monthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
-  const [pendingApplications, approvedApplications, attention, paidThisMonth] = await Promise.all([
+  const [pendingApplications, approvedApplications, attention] = await Promise.all([
     Application.countDocuments({ status: "PENDING" }),
     Application.countDocuments({ status: "APPROVED" }),
     PaymentOrder.countDocuments({ failureReason: { $ne: "" }, status: { $in: ["PAID", "CREATED"] } }),
-    PaymentOrder.aggregate([
-      { $match: { status: "PAID", paidAt: { $gte: monthStart } } },
-      { $group: { _id: null, total: { $sum: "$amount" }, count: { $sum: 1 } } },
-    ]),
   ]);
   res.json({
     pendingApplications,
     approvedApplications,
     paymentsNeedingAttention: attention,
-    onlineThisMonth: paidThisMonth[0] ? { total: paidThisMonth[0].total, count: paidThisMonth[0].count } : { total: 0, count: 0 },
     onlinePayments: { enabled: !paymentsProblem(), provider: activeProvider() ? activeProvider().name : "", problem: paymentsProblem() },
   });
 });
@@ -95,7 +88,7 @@ router.put("/fees", async (req, res) => {
   res.json(result);
 });
 
-// ---------- Switching a plan's members off (Conference members) ----------
+// ---------- Switching a plan off (Conference) ----------
 
 // GET /api/admin/plan-access -> { plans: [{ key, label, enabled }] }
 router.get("/plan-access", (req, res) => {
@@ -103,8 +96,8 @@ router.get("/plan-access", (req, res) => {
 });
 
 // PUT /api/admin/plan-access { type, enabled }
-// Off: the plan's members cannot log in or download their ID card, and their card shows
-// "Access disabled" when scanned. On: everything works again. Member records are not changed.
+// Off: the plan is not shown on the website and takes no new applications or payments.
+// Its existing members keep their account, ID card and renewals. On: the plan is offered again.
 router.put("/plan-access", async (req, res) => {
   const { type, enabled } = req.body || {};
   if (typeof enabled !== "boolean" || !(await setPlanEnabled(type, enabled, req.admin && req.admin.email))) {

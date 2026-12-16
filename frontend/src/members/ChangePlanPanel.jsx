@@ -1,16 +1,21 @@
 import { useState } from "react";
 import { ApiError, api } from "../api/client";
+import { typeInfo } from "../api/useConfig";
 import { formatDate, formatMoney, todayISO } from "../shared/format";
 import { digitsOnly } from "../shared/inputRules";
+import { WAIVED, withMode } from "../shared/payment";
 import DateInput from "../ui/DateInput";
 import { Alert, Field, buttonClass, inputClass } from "../ui/form";
 
-// Upgrade / downgrade: moves the member to another plan. The current plan ends on the change
+// Change Membership: moves the member to another plan. The current plan ends on the change
 // date, its ID and ID card stop being valid, and the new plan gets a new membership ID.
 export default function ChangePlanPanel({ member, config, onDone }) {
   const isInstitution = member.membershipType === "INSTITUTIONAL";
-  // A person's plans only (the Institutional plan is for institutions).
-  const choices = config.membershipTypes.filter((t) => t.key !== member.membershipType && t.key !== "INSTITUTIONAL");
+  // Paid plans only go up (Conference → Annual → Life); Honorary / Emeritus can be conferred on
+  // anyone. The server's list (config.planChanges) decides.
+  const choices = (config.planChanges?.[member.membershipType] || [])
+    .map((key) => config.membershipTypes.find((t) => t.key === key))
+    .filter(Boolean);
   const [form, setForm] = useState({ membershipType: "", amount: "", mode: "", reference: "", date: todayISO() });
   const [errors, setErrors] = useState({});
   const [error, setError] = useState("");
@@ -18,19 +23,20 @@ export default function ChangePlanPanel({ member, config, onDone }) {
   const target = config.membershipTypes.find((t) => t.key === form.membershipType);
 
   const set = (k, v) => {
-    setForm((f) => ({ ...f, [k]: v }));
-    setErrors((er) => ({ ...er, [k === "membershipType" ? k : `payment.${k}`]: undefined }));
+    setForm((f) => (k === "mode" ? withMode(f, v, target?.fee) : { ...f, [k]: v }));
+    setErrors((er) => ({ ...er, [k === "membershipType" ? k : `payment.${k}`]: undefined, ...(k === "mode" && { "payment.amount": undefined }) }));
   };
+  const waived = form.mode === WAIVED;
 
   function pickPlan(key) {
     const t = config.membershipTypes.find((x) => x.key === key);
-    setForm((f) => ({
-      ...f,
-      membershipType: key,
-      // The new plan's fee; Honorary / Emeritus are conferred free.
-      amount: t ? (t.adminOnly ? 0 : t.fee) : "",
-      mode: t?.adminOnly ? "Waived" : f.mode === "Waived" ? "" : f.mode,
-    }));
+    setForm((f) => {
+      const prev = config.membershipTypes.find((x) => x.key === f.membershipType);
+      // Honorary / Emeritus are conferred free (Waived). Leaving one of them clears that mode; a
+      // fee the admin waived for a paid plan stays waived (₹0).
+      const mode = t?.adminOnly ? WAIVED : prev?.adminOnly && f.mode === WAIVED ? "" : f.mode;
+      return { ...f, membershipType: key, mode, amount: t ? (mode === WAIVED ? 0 : t.fee) : "", reference: mode === WAIVED ? "" : f.reference };
+    });
     setErrors((er) => ({ ...er, membershipType: undefined }));
   }
 
@@ -47,8 +53,13 @@ export default function ChangePlanPanel({ member, config, onDone }) {
     setBusy(true);
     try {
       const res = await api(`/members/${member._id}/change-plan`, { method: "POST", json: form });
-      let msg = `Plan changed to ${res.member.typeLabel}. New membership ID: ${res.member.membershipId}. The previous plan (${member.membershipId}) has ended.`;
-      if (res.email?.sent && !res.email.simulated) msg += " The new ID card and receipt were emailed to the member.";
+      let msg = `Membership plan updated to ${res.member.typeLabel}. New membership ID: ${res.member.membershipId}. The previous membership (ID: ${member.membershipId}) has been closed.`;
+      if (res.email?.sent && !res.email.simulated) {
+        // No receipt when nothing was paid (fee waived, or Honorary / Emeritus).
+        msg += waived || target.adminOnly
+          ? " The new ID card has been sent to the member by email."
+          : " The new ID card and payment receipt have been sent to the member by email.";
+      }
       else if (res.email && !res.email.sent) msg += ` The email could not be sent: ${res.email.error}`;
       onDone(res.member, msg);
     } catch (err) {
@@ -67,6 +78,7 @@ export default function ChangePlanPanel({ member, config, onDone }) {
         Current plan: <span className="font-medium text-slate-800">{member.typeLabel}</span> ({member.membershipId}). The new plan gets a new
         membership ID and its validity starts from the change date. The current plan ends that day.
       </p>
+      {!typeInfo(config, member.membershipType)?.adminOnly && <p className="text-xs text-slate-500">Upgrades only: Conference → Annual → Life.</p>}
       {error && <Alert>{error}</Alert>}
       <Field label="New plan" htmlFor="cp-type" required error={errors.membershipType}>
         <select id="cp-type" className={inputClass(errors.membershipType)} value={form.membershipType} onChange={(e) => pickPlan(e.target.value)}>
@@ -91,6 +103,7 @@ export default function ChangePlanPanel({ member, config, onDone }) {
                     maxLength={7}
                     className={inputClass(errors["payment.amount"])}
                     value={form.amount}
+                    disabled={waived}
                     onChange={(e) => set("amount", digitsOnly(e.target.value, 7))}
                   />
                 </Field>
@@ -102,9 +115,11 @@ export default function ChangePlanPanel({ member, config, onDone }) {
                     ))}
                   </select>
                 </Field>
-                <Field label="Reference" htmlFor="cp-ref" error={errors["payment.reference"]}>
-                  <input id="cp-ref" className={inputClass(errors["payment.reference"])} value={form.reference} onChange={(e) => set("reference", e.target.value)} />
-                </Field>
+                {!waived && (
+                  <Field label="Reference" htmlFor="cp-ref" error={errors["payment.reference"]}>
+                    <input id="cp-ref" className={inputClass(errors["payment.reference"])} value={form.reference} onChange={(e) => set("reference", e.target.value)} />
+                  </Field>
+                )}
               </>
             )}
             <Field label="Change date" htmlFor="cp-date" required error={errors["payment.date"]}>
@@ -122,6 +137,7 @@ export default function ChangePlanPanel({ member, config, onDone }) {
             {target.validityMonths
               ? `${target.label}: valid for ${target.validityMonths} months from ${formatDate(form.date)}.`
               : `${target.label}: lifetime.`}
+            {waived && !target.adminOnly && " Fee waived: amount ₹0, no receipt is issued."}
           </p>
         </>
       )}

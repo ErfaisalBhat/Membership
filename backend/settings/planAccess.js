@@ -1,11 +1,11 @@
 const Setting = require("./Setting");
 const { MEMBERSHIP_TYPES } = require("../config/membership");
 
-// Plans whose members the admin can switch off all at once (admin panel, Plan fees page).
-// While a plan is switched off, its members cannot log in to the member account or download
-// their ID card, the QR code on their card shows "Access disabled", they are left out of the
-// public members list and get no renewal reminders. Nothing on the member records changes:
-// switching the plan back on gives everyone their access again.
+// Plans the admin can switch off (Dashboard of the admin panel). A switched-off plan is closed to
+// new sign-ups: it is not shown on the website (home page, plans, join form) and nobody can apply
+// or start a payment for it. Its existing members are NOT affected: they keep logging in,
+// downloading their ID card, renewing, and their card stays valid when scanned.
+// Switching the plan back on puts it on the website again.
 const SWITCHABLE = ["CONFERENCE"];
 
 const KEY = "disabledPlans";
@@ -18,14 +18,14 @@ async function loadPlanAccess() {
   disabled = new Set(list.filter((k) => SWITCHABLE.includes(k)));
 }
 
+// True when this plan is closed to new sign-ups.
 const isPlanDisabled = (type) => disabled.has(type);
-const disabledPlans = () => [...disabled];
 
-// True when this member cannot use their account or card: their own access was disabled by the
-// admin (Member.accessDisabled), or their plan is switched off.
-const accessBlocked = (member) => !!(member && (member.accessDisabled || isPlanDisabled(member.membershipType)));
+// True when this member cannot use their account or card: the admin disabled this member's own
+// access (Member.accessDisabled). A switched-off plan does not block its members.
+const accessBlocked = (member) => !!(member && member.accessDisabled);
 // MongoDB filter for members whose access is NOT blocked.
-const accessAllowedFilter = () => ({ accessDisabled: { $ne: true }, membershipType: { $nin: disabledPlans() } });
+const accessAllowedFilter = () => ({ accessDisabled: { $ne: true } });
 
 // [{ key, label, enabled }] for the admin page.
 function planAccessInfo() {
@@ -54,7 +54,6 @@ async function setPlanEnabled(type, enabled, adminEmail = "") {
 module.exports = {
   loadPlanAccess,
   isPlanDisabled,
-  disabledPlans,
   accessBlocked,
   accessAllowedFilter,
   planAccessInfo,
