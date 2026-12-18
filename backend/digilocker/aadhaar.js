@@ -57,11 +57,14 @@ function mapDob(dob) {
   return m ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : "";
 }
 
-// Father's / husband's name: when care_of is "S/O", "D/O" or "W/O". Not C/O (could be
-// anyone) and not H/O ("husband of" names the wife).
+// Father's / husband's name from Aadhaar's care_of: "S/O", "D/O" or "W/O" followed by the name,
+// or (newer Aadhaar cards) just the name with no prefix. Not C/O (could be anyone) and not H/O
+// ("husband of" names the wife).
 function fatherFromCareOf(careOf) {
-  const m = /^(?:S|D|W)\s*\/?\s*O\b[\s:.,-]*(.+)$/i.exec(clean(careOf));
-  return m ? clean(m[1]) : "";
+  const value = clean(careOf);
+  const m = /^([SDWCH])\s*[/.]?\s*O\b[\s:.,-]*(.*)$/i.exec(value);
+  if (!m) return value; // no prefix: the name itself
+  return "SDW".includes(m[1].toUpperCase()) ? clean(m[2]) : "";
 }
 
 // Address lines: 30 characters each for addresses typed by hand; an Aadhaar address is

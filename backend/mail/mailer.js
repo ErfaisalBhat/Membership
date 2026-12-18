@@ -449,7 +449,8 @@ async function sendApplicationApprovedEmail(application) {
 }
 
 // To the applicant: not approved, with the reason given by the admin.
-// paid: the applicant had paid online; the payment is kept for a new application.
+// paid: the applicant had paid online; the payment is kept. A new application is possible only
+// after the office resets the rejected one (sendApplicationResetEmail).
 async function sendApplicationRejectedEmail(application, reason, { paid = false } = {}) {
   return send({
     to: application.email,
@@ -462,11 +463,7 @@ async function sendApplicationRejectedEmail(application, reason, { paid = false 
       p(
         paid ? "Your membership fee payment is kept." : "No payment has been taken."
       ),
-      p(
-        paid
-          ? `If you can provide the correct information, open ${FRONTEND_URL}/join, verify your email address and submit a new application. You will not need to pay again.`
-          : "If you believe this is a mistake, or you can provide the missing information, you are welcome to submit a new application."
-      ),
+      ...questionsLine(),
     ],
   });
 }

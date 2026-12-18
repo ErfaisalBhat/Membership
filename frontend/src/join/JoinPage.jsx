@@ -58,6 +58,28 @@ function Stepper({ step }) {
   );
 }
 
+// A rejected application: the plan, dates and the reason given by the office. Nothing more:
+// such an email cannot apply again until the office resets the rejection.
+function RejectionDetails({ rejection }) {
+  return (
+    <div>
+      <h2 className="text-lg font-semibold text-slate-900">Your application was not approved</h2>
+      <p className="mt-2 text-sm text-slate-600">
+        Your application for <strong>{rejection.typeLabel}</strong>
+        {rejection.createdAt ? ` submitted on ${formatDate(rejection.createdAt)}` : ""} was not approved
+        {rejection.reviewedAt ? ` on ${formatDate(rejection.reviewedAt)}` : ""}.
+      </p>
+      {rejection.reviewNote && (
+        <div className="mt-4">
+          <Alert kind="warning" title="Reason">
+            {rejection.reviewNote}
+          </Alert>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function JoinPage() {
   const { config, error: configError } = useConfig();
   const [params] = useSearchParams();
@@ -67,6 +89,7 @@ export default function JoinPage() {
   const [email, setEmail] = useState("");
   const [existing, setExisting] = useState(false); // email already belongs to a member
   const [alreadyApplied, setAlreadyApplied] = useState(""); // message: this email already applied for this plan
+  const [rejection, setRejection] = useState(null); // this email's application was rejected (shown without a code)
   // ?type=<plan> for the join endpoints: one email can have an application per plan.
   const planQuery = (type) => (type ? `?type=${encodeURIComponent(type)}` : "");
   const [application, setApplication] = useState(null);
@@ -350,6 +373,7 @@ export default function JoinPage() {
   const requestCode = (value) => {
     setExisting(false);
     setAlreadyApplied("");
+    setRejection(null);
     return api("/join/otp", { method: "POST", json: { email: value, membershipType: plan }, auth: false });
   };
   const onRequestError = (err) => {
@@ -360,6 +384,11 @@ export default function JoinPage() {
     if (err.code === "ALREADY_APPLIED") {
       // Already applied for this plan with this email: no code is sent.
       setAlreadyApplied(err.message);
+      return true;
+    }
+    if (err.code === "APPLICATION_REJECTED") {
+      // Rejected: no code is sent; the reason is shown straight away.
+      setRejection(err.data.rejection || {});
       return true;
     }
     return false;
@@ -376,13 +405,14 @@ export default function JoinPage() {
     // An earlier application of this email is shown only for the plan chosen now (or when no
     // plan was chosen). One that is paid and under review is always shown, so no payment is lost.
     const earlier = res.application;
-    const relevant = earlier && (!plan || earlier.membershipType === plan || ["PENDING", "APPROVED"].includes(earlier.status));
+    // A rejection blocks every plan until the office resets it, so it is always shown.
+    const relevant = earlier && (!plan || earlier.membershipType === plan || ["PENDING", "APPROVED", "REJECTED"].includes(earlier.status));
     if (relevant && earlier.status !== "REJECTED") {
       // Details saved and waiting for payment, or paid and under review.
       setApplication(earlier);
       setStep(stepFor(earlier));
     } else if (relevant) {
-      // Rejected: show the reason; "Start a new application" continues from there.
+      // Rejected: show the reason.
       setApplication(earlier);
       setStep("review");
     } else if (res.paidOrder) {
@@ -475,6 +505,11 @@ export default function JoinPage() {
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.errors).length) setErrors(err.errors);
       if (err.code === "MEMBER_EXISTS") setExisting(true);
+      if (err.code === "APPLICATION_REJECTED") {
+        setApplication({ ...err.data.rejection, status: "REJECTED" });
+        setStep("review");
+        return;
+      }
       if (err.code === "DIGILOCKER_EXPIRED") {
         setDigi(null);
         setSavedDigi(null);
@@ -552,10 +587,7 @@ export default function JoinPage() {
         } else if (res.order.status === "FAILED") {
           setPayMessage({ kind: "error", text: "The payment was not completed and no money was taken. You can try again now." });
         } else {
-          setPayMessage({
-            kind: "warning",
-            text: "We are waiting for the payment gateway to confirm your payment. Please do not pay again. Come back to this page and verify your email in a few minutes to see the status of your application.",
-          });
+          setPayMessage(null);
         }
       } catch (err) {
         setPayMessage({ kind: "error", text: err.message });
@@ -684,6 +716,16 @@ export default function JoinPage() {
                   Use a different email
                 </button>
               </div>
+            ) : rejection ? (
+              <div className="space-y-4">
+                <RejectionDetails rejection={rejection} />
+                <Link to="/" className={`${buttonClass.primary} w-full`}>
+                  Back to home
+                </Link>
+                <button type="button" className={`${buttonClass.ghost} w-full justify-center`} onClick={() => setRejection(null)}>
+                  Use a different email
+                </button>
+              </div>
             ) : alreadyApplied ? (
               <div className="space-y-4">
                 <Alert kind="info" title="Already applied">
@@ -752,28 +794,9 @@ export default function JoinPage() {
 
       {step === "review" && application?.status === "REJECTED" && (
         <Card className="mx-auto max-w-lg">
-          <h2 className="text-lg font-semibold text-slate-900">Your application was not approved</h2>
-          <p className="mt-2 text-sm text-slate-600">
-            Your application for <strong>{application.typeLabel}</strong> submitted on {formatDate(application.createdAt)} was not approved
-            {application.reviewedAt ? ` on ${formatDate(application.reviewedAt)}` : ""}.{paidOrder ? "" : " No payment was taken."}
-          </p>
-          {application.reviewNote && (
-            <div className="mt-4">
-              <Alert kind="warning" title="Reason">
-                {application.reviewNote}
-              </Alert>
-            </div>
-          )}
-          <p className="mt-4 text-sm text-slate-600">
-            {paidOrder
-              ? `Your payment of ${formatMoney(paidOrder.amount)} is kept. Submit a new application with the correct information without paying again.`
-              : "You are welcome to submit a new application with the correct information."}
-          </p>
+          <RejectionDetails rejection={application} />
           <div className="mt-5 flex flex-wrap gap-2">
-            <button type="button" className={buttonClass.primary} onClick={newApplication}>
-              Start a new application
-            </button>
-            <Link to="/" className={buttonClass.secondary} onClick={() => joinTokenStore.clear()}>
+            <Link to="/" className={buttonClass.primary} onClick={() => joinTokenStore.clear()}>
               Back to home
             </Link>
           </div>

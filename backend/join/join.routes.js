@@ -28,7 +28,9 @@ const { isPlanDisabled } = require("../settings/planAccess");
 //   5. POST /orders/:id/confirm   -> browser reports the result; once paid the application
 //                                    becomes PENDING and goes to the admin for review
 //   -- the admin approves it: the member is registered and the ID card emailed --
-// An unused payment (e.g. after a rejection) is re-used: the new application is PENDING at once.
+// An unused payment (e.g. after a rejection the office reset) is re-used: the new application is
+// PENDING at once. A rejected email gets no code and no new application until the office resets
+// the rejection; /otp shows the reason instead.
 // Older applications approved before payment also pay via POST /application/checkout.
 // The applicant sees the status of their application by verifying the same email again.
 
@@ -94,11 +96,37 @@ function PLAN_CLOSED(type) {
   };
 }
 
-// The application to show the applicant: the open one, else the last paid or rejected one.
+// Rejected and not reset by the office: the email's most recent application (any plan) is a
+// rejected one. Such an email cannot apply again, for any plan, until the office resets it
+// (the reset turns the rejected application into CANCELLED).
+async function activeRejection(email) {
+  const last = await Application.findOne({ email }).sort({ createdAt: -1 });
+  return last && last.status === "REJECTED" ? last : null;
+}
+
+// What a rejected applicant sees without verifying their email: the plan, dates and reason only.
+function rejectionInfo(application) {
+  return {
+    typeLabel: MEMBERSHIP_TYPES[application.membershipType] ? MEMBERSHIP_TYPES[application.membershipType].label : application.membershipType,
+    createdAt: application.createdAt,
+    reviewedAt: application.reviewedAt,
+    reviewNote: application.reviewNote || "",
+  };
+}
+
+const APPLICATION_REJECTED = (application) => ({
+  code: "APPLICATION_REJECTED",
+  message: "Your application was not approved.",
+  rejection: rejectionInfo(application),
+});
+
+// The application to show the applicant: the open one, else an unreset rejection, else the
+// last paid or rejected one.
 async function latestApplication(email, type = "") {
   const plan = planFilter(type);
   return (
     (await Application.findOne({ email, ...plan, status: { $in: OPEN_STATUSES } }).sort({ createdAt: -1 })) ||
+    (await activeRejection(email)) ||
     (await Application.findOne({ email, ...plan, status: { $in: ["PAID", "REJECTED"] } }).sort({ updatedAt: -1 }))
   );
 }
@@ -141,6 +169,12 @@ router.post("/otp", otpLimiter, async (req, res) => {
   const email = normalizeEmail(req.body && req.body.email);
   if (!isValidEmail(email)) return res.status(400).json({ message: "Enter a valid email address.", errors: { email: "Enter a valid email address." } });
   if (await Member.exists({ email })) return res.status(409).json(MEMBER_EXISTS);
+  // Rejected (and not reset by the office): no code needed, show the reason. An applicant who
+  // still has another application open verifies as usual, to see that one.
+  const rejected = await activeRejection(email);
+  if (rejected && !(await Application.exists({ email, status: { $in: OPEN_STATUSES } }))) {
+    return res.status(409).json(APPLICATION_REJECTED(rejected));
+  }
   // Already submitted and paid for this plan: no code needed, just say so.
   const type = planOf(req.body && req.body.membershipType);
   if (type && (await Application.exists({ email, membershipType: type, status: "PENDING" }))) {
@@ -198,6 +232,13 @@ router.post("/application", joinWriteLimiter, requireJoin, memberUpload, async (
     return res.status(400).json({ message: "Invalid form data." });
   }
   input.email = req.joinEmail; // always the verified address
+
+  // Rejected: no new application until the office resets the rejected one.
+  const rejected = await activeRejection(req.joinEmail);
+  if (rejected) {
+    await removeUploaded(files);
+    return res.status(409).json(APPLICATION_REJECTED(rejected));
+  }
 
   // A payment not used yet (e.g. kept after a rejection) is re-used for the plan it paid for.
   const paidOrder = await unusedPaidOrder(req.joinEmail);

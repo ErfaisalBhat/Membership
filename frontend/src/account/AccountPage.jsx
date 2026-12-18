@@ -263,7 +263,7 @@ function RenewCard({ account, onUpdated, renewRequest = 0 }) {
         } else if (res.order.status === "FAILED") {
           setMessage({ kind: "error", text: "The payment was not completed. You can try again." });
         } else {
-          setMessage({ kind: "warning", text: "We are waiting for the payment gateway to confirm your payment. Please do not pay again; you will receive an email once it is confirmed." });
+          setMessage(null);
         }
       } catch (err) {
         setMessage({ kind: "error", text: err.message });

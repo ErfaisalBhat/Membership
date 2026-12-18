@@ -37,11 +37,12 @@ export const memberTokenStore = makeStore("mp_member_token");
 export const joinTokenStore = makeStore("mp_join_token");
 
 export class ApiError extends Error {
-  constructor(message, status, errors, code) {
+  constructor(message, status, errors, code, data) {
     super(message);
     this.status = status;
     this.errors = errors || {};
     this.code = code || "";
+    this.data = data || {}; // the whole error response
   }
 }
 
@@ -96,7 +97,7 @@ async function request(path, { method = "GET", json, form, auth = "admin" } = {}
       STORES[auth].clear();
       window.dispatchEvent(new CustomEvent(SESSION_EVENTS[auth], { detail: { code: data?.code || "", message: data?.message || "" } }));
     }
-    throw new ApiError(data?.message || `Request failed (${res.status}).`, res.status, data?.errors, data?.code);
+    throw new ApiError(data?.message || `Request failed (${res.status}).`, res.status, data?.errors, data?.code, data);
   }
   return res;
 }
