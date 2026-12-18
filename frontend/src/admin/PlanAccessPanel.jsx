@@ -3,7 +3,7 @@ import { api } from "../api/client";
 import { reloadConfig } from "../api/useConfig";
 import { buttonClass } from "../ui/form";
 
-// Card in the Dashboard's key-figures row: switch a plan (Conference) off or on. Off: the plan is
+// Footer of the Dashboard's "Members by plan" card: switch a plan (Conference) off or on. Off: the plan is
 // not shown on the website and nobody can apply for it. Its existing members are not affected:
 // they keep logging in, downloading their ID card and renewing.
 export default function PlanAccessPanel() {
@@ -38,38 +38,44 @@ export default function PlanAccessPanel() {
   }
 
   if (!plans?.length && !message) return null;
-  if (!plans?.length) return <span className="self-center text-xs text-red-700">{message.text}</span>;
 
-  // One card per plan, the size of the key-figure cards next to it. The result of a change
-  // shows when hovering (and in red under the button if it failed).
-  return plans.map((p) => (
-    <div
-      key={p.key}
-      className="flex flex-col rounded-md border border-slate-200 bg-white px-3.5 py-2"
-      title={
-        message?.text ||
-        (p.enabled ? "Open for new applications." : "Closed for new applications. Existing members are not affected.")
-      }
-    >
-      <span className="truncate text-[10px] font-medium uppercase tracking-wide text-slate-500">{p.label} plan</span>
-      <span className="mt-0.5 flex items-center gap-2.5 leading-6">
-        <span
-          className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-            p.enabled ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"
-          }`}
-        >
-          {p.enabled ? "Enabled" : "Disabled"}
+  // One card per plan that can be switched, in the Dashboard's key-figures row and styled like
+  // the cards next to it: name, state with the button, and a note (or the result of a change).
+  if (!plans?.length) return <span className="self-center text-xs text-red-700">{message.text}</span>;
+  return plans.map((p) => {
+    const name = p.label.replace(/ Member$/, "");
+    const note = message
+      ? message.text
+      : p.enabled
+        ? "Open for new applications"
+        : "Existing members not affected";
+    return (
+      <div
+        key={p.key}
+        className={`flex min-w-0 flex-col gap-0.5 border border-t-[3px] border-slate-200 ${
+          p.enabled ? "border-t-emerald-600" : "border-t-slate-400"
+        } bg-white px-4 py-2.5`}
+        title={p.enabled ? "Open for new applications." : "Closed for new applications. Existing members are not affected."}
+      >
+        <span className="truncate text-[11px] font-semibold uppercase leading-4 tracking-wide text-slate-500">{name} sign-ups</span>
+        <span className="flex h-7 items-center justify-between gap-2">
+          <span className={`text-lg font-bold ${p.enabled ? "text-emerald-700" : "text-slate-600"}`}>{p.enabled ? "Open" : "Closed"}</span>
+          <button
+            type="button"
+            className={`${p.enabled ? buttonClass.danger : buttonClass.primary} shrink-0 px-3! py-1! text-xs!`}
+            disabled={!!busy}
+            onClick={() => toggle(p)}
+          >
+            {busy === p.key ? "Saving…" : p.enabled ? "Disable" : "Enable"}
+          </button>
         </span>
-        <button
-          type="button"
-          className={`${p.enabled ? buttonClass.danger : buttonClass.primary} shrink-0 px-3! py-1! text-xs!`}
-          disabled={!!busy}
-          onClick={() => toggle(p)}
+        <span
+          className={`truncate text-xs leading-4 ${message?.kind === "error" ? "text-red-700" : message ? "text-emerald-700" : "text-slate-500"}`}
+          title={note}
         >
-          {busy === p.key ? "Saving…" : p.enabled ? "Disable" : "Enable"}
-        </button>
-      </span>
-      {message?.kind === "error" && <span className="max-w-40 text-[10px] leading-tight text-red-700">{message.text}</span>}
-    </div>
-  ));
+          {note}
+        </span>
+      </div>
+    );
+  });
 }

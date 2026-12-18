@@ -60,7 +60,7 @@ export default function FeesPage() {
 
   return (
     <div className="max-w-3xl">
-      <PageHeader title="Plan fees" />
+      <PageHeader title="Membership Fee" />
       <form onSubmit={save} className="space-y-5 rounded-lg border border-slate-200 bg-white p-6 shadow-xs">
         {message && <Alert kind={message.kind}>{message.text}</Alert>}
         {(fees || []).map((f) => {

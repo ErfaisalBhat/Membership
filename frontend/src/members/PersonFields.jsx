@@ -17,9 +17,9 @@ import { Field, Section, buttonClass, inputClass } from "../ui/form";
 // Used by the admin add/edit form and the public join form.
 
 const DOCS = {
-  photo: { label: "Passport size photograph", accept: "image/jpeg,image/png", hint: "JPG or PNG, up to 5 MB. Printed on the ID card." },
+  photo: { label: "Passport Size Photograph", accept: "image/jpeg,image/png", hint: "JPG or PNG, up to 5 MB. Printed on the ID card." },
   signature: { label: "Signature", accept: "image/jpeg,image/png", hint: "JPG or PNG, up to 5 MB. Printed on the ID card." },
-  idProof: { label: "Valid ID card", accept: "image/jpeg,image/png,application/pdf", hint: "JPG, PNG or PDF, up to 5 MB." },
+  idProof: { label: "Valid ID Card", accept: "image/jpeg,image/png,application/pdf", hint: "JPG, PNG or PDF, up to 5 MB." },
 };
 
 export default function PersonFields({
@@ -41,7 +41,7 @@ export default function PersonFields({
   panInfo = null, // { pan, name, panType } once verified
 }) {
   const isLocked = (path) => locked.includes(path);
-  // On the join form the alert above the form already says the greyed-out fields come from
+  // On the join form the alert above the form already says the pre-filled fields come from
   // Aadhaar, so the fields themselves carry no hint.
   const lockedHint = aadhaarVerified ? "" : "From your Aadhaar (DigiLocker).";
   // Joined through DigiLocker (join form, or the admin editing such a member): no ID proof
@@ -137,7 +137,7 @@ export default function PersonFields({
 
   return (
     <>
-      <Section title="Basic credentials">
+      <Section title="Basic Credentials">
         {lockedEmail ? (
           <Field label="Email" htmlFor="email" hint="Verified. Your ID card will be sent to this address.">
             <input id="email" className={inputClass()} value={lockedEmail} disabled />
@@ -148,7 +148,7 @@ export default function PersonFields({
         {text("whatsapp", "Number", { type: "tel", digits: 10, placeholder: "10-digit mobile number", hint: "Numbers only, 10 digits, without +91 or 0." })}
         {isInstitution && (
           <Field
-            label="PAN of the institution"
+            label="PAN of the Institution"
             htmlFor="pan"
             required
             error={errors.pan}
@@ -178,20 +178,20 @@ export default function PersonFields({
             </div>
           </Field>
         )}
-        {text("name", isInstitution ? "Institution name" : "Name", {
+        {text("name", isInstitution ? "Institution Name" : "Name", {
           className: "sm:col-span-2",
           clean: isInstitution ? orgText : personName,
           hint: isInstitution ? undefined : "As it should appear on the ID card.",
           lockedAs: isInstitution ? "As registered with the Income Tax Department (from the PAN)." : undefined,
         })}
         {isInstitution ? (
-          text("contactPerson", "Authorized contact person", { clean: personName })
+          text("contactPerson", "Authorized Contact Person", { clean: personName })
         ) : (
           <>
-            {text("motherName", "Mother's name", { clean: personName })}
-            {text("fatherName", "Father's name", { clean: personName })}
+            {text("motherName", "Mother's Name", { clean: personName })}
+            {text("fatherName", "Father's / Husband's Name", { clean: personName })}
             {select("gender", "Gender", config.genders)}
-            <Field label="Date of birth" htmlFor="dob" required error={errors.dob} hint={isLocked("dob") ? lockedHint : "Must be 18 or older."}>
+            <Field label="Date of Birth" htmlFor="dob" required error={errors.dob} hint={isLocked("dob") ? lockedHint : "Must be 18 or older."}>
               <DateInput
                 id="dob"
                 className={inputClass(errors.dob)}
@@ -206,16 +206,16 @@ export default function PersonFields({
         )}
       </Section>
 
-      <Section title="Current address">
-        {text("address.line1", "Address line 1", { maxLength: lineMax, className: "sm:col-span-2" })}
-        {text("address.line2", "Address line 2", { maxLength: lineMax, required: false, className: "sm:col-span-2" })}
+      <Section title="Current Address">
+        {text("address.line1", "Address Line 1", { maxLength: lineMax, className: "sm:col-span-2" })}
+        {text("address.line2", "Address Line 2", { maxLength: lineMax, required: false, className: "sm:col-span-2" })}
         {text("address.city", "City", { clean: personName })}
         {select("address.state", "State", INDIAN_STATES)}
-        {text("address.pincode", "PIN code", { digits: 6 })}
+        {text("address.pincode", "PIN Code", { digits: 6 })}
       </Section>
 
-      <Section title="Institution of affiliation">
-        <Field label="Are you affiliated to any institute?" htmlFor="affiliated" required>
+      <Section title="Institution of Affiliation">
+        <Field label="Are You Affiliated to Any Institute?" htmlFor="affiliated" required>
           <select id="affiliated" className={inputClass()} value={affiliated ? "Yes" : "No"} onChange={(e) => set("affiliated", e.target.value)}>
             <option value="No">No</option>
             <option value="Yes">Yes</option>
@@ -231,7 +231,7 @@ export default function PersonFields({
         )}
       </Section>
 
-      <Section title="Document uploads" description={documentsNote}>
+      <Section title="Document Uploads" description={documentsNote}>
         {fileField("photo")}
         {fileField("signature")}
         {viaAadhaar ? (
@@ -240,7 +240,7 @@ export default function PersonFields({
           </p>
         ) : (
           <>
-            {select("idProofType", "Type of ID card", config.idProofTypes)}
+            {select("idProofType", "Type of ID Card", config.idProofTypes)}
             {fileField("idProof")}
           </>
         )}

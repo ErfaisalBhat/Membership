@@ -82,38 +82,6 @@ function AccessPanel({ member, onDone }) {
   );
 }
 
-// The office marks re-KYC as done (identity checked in person, or DigiLocker could not be used).
-function RekycDonePanel({ member, onDone }) {
-  const [note, setNote] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function run() {
-    setError("");
-    setBusy(true);
-    try {
-      const res = await api(`/members/${member._id}/rekyc-done`, { method: "POST", json: { note } });
-      onDone(res.member, "Re-KYC recorded. The next one is due in 3 years.");
-    } catch (e) {
-      setError(e.errors?.note || e.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="space-y-3">
-      {error && <Alert>{error}</Alert>}
-      <Field label="How was the identity checked?" htmlFor="rk-note" required hint="For example: original Aadhaar seen at the office on 16/12/2026.">
-        <textarea id="rk-note" rows={2} maxLength={300} className={inputClass()} value={note} onChange={(e) => setNote(e.target.value)} />
-      </Field>
-      <button type="button" className={`${buttonClass.primary} w-full`} disabled={busy || !note.trim()} onClick={run}>
-        {busy ? "Saving…" : "Mark re-KYC done"}
-      </button>
-    </div>
-  );
-}
-
 // One fact in the strip under the member's name.
 function Fact({ label, children, mono = false }) {
   return (
@@ -359,7 +327,7 @@ export default function MemberDetailPage() {
                       ],
                     ]
                   : [
-                      ["Father's name", member.fatherName],
+                      ["Father's / Husband's name", member.fatherName],
                       ["Mother's name", member.motherName],
                       ["Gender", member.gender],
                       ["Date of birth", formatDate(member.dob)],
@@ -530,16 +498,6 @@ export default function MemberDetailPage() {
               >
                 <StatusPanel member={member} onDone={updated} />
               </Collapsible>
-
-              {member.rekyc && (
-                <Collapsible
-                  key={`rekyc-${member.kycChecks?.length || 0}`}
-                  title="Mark re-KYC done"
-                  description={member.rekyc.required ? "Identity checked by the office instead of DigiLocker" : `Next due on ${formatDate(member.rekyc.dueOn)}`}
-                >
-                  <RekycDonePanel member={member} onDone={updated} />
-                </Collapsible>
-              )}
 
               {/* Disabling a member's access is no longer offered; one disabled earlier can be enabled here. */}
               {member.accessDisabled && (

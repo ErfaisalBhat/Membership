@@ -471,6 +471,39 @@ async function sendApplicationRejectedEmail(application, reason, { paid = false 
   });
 }
 
+// To the applicant: the office reset their rejected application, so they fill the form again.
+// paid: their payment is kept and goes with the new application (no second payment).
+async function sendApplicationResetEmail(application, { paid = false, amount = null } = {}) {
+  const type = MEMBERSHIP_TYPES[application.membershipType];
+  const plan = type ? type.label : "Membership";
+  return send({
+    to: application.email,
+    subject: `Resubmission of your ${ORG_CODE} Membership Application - reg.`,
+    title: "Resubmission of Membership Application",
+    greeting: greetingFor(application),
+    blocks: [
+      p(
+        `This is with reference to your application for ${plan}ship of the ${ORG_NAME} (${ORG_CODE}). Your earlier application has been reopened by the Membership Section, and you are requested to submit a fresh application with complete and correct details and the required documents.`
+      ),
+      table([
+        ["Membership Type", plan],
+        ["Date of Earlier Application", dottedDate(application.createdAt || new Date())],
+        ["Payment Status", paid ? `Received${amount ? ` (Rs. ${amount})` : ""}` : "Not received"],
+      ]),
+      p(
+        paid
+          ? "The membership fee already paid by you has been retained and will be adjusted against your fresh application. You are not required to make any further payment."
+          : "No payment has been received against your earlier application. The membership fee may be paid after the fresh application has been submitted."
+      ),
+      p(
+        "To resubmit, kindly click the link below, verify your email address with the one-time code sent to you, and complete the application form. Your application will be taken up for review upon resubmission."
+      ),
+      button("Submit Fresh Application", `${FRONTEND_URL}/join?type=${encodeURIComponent(application.membershipType)}`),
+      ...questionsLine(),
+    ],
+  });
+}
+
 // Wraps an email call so a mail failure never fails the main action.
 async function trySend(fn) {
   try {
@@ -491,6 +524,7 @@ module.exports = {
   sendNewApplicationAdminEmail,
   sendApplicationApprovedEmail,
   sendApplicationRejectedEmail,
+  sendApplicationResetEmail,
   trySend,
   EMAIL_LOG_ONLY: LOG_ONLY,
 };

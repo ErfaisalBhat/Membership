@@ -189,7 +189,8 @@ function drawFront(doc, member, images) {
       ]
     : [
         ["Name", member.name, { font: BOLD }],
-        ["Father's Name", member.fatherName, {}],
+        // "Father's / Husband's Name" is too wide for the 64pt label column.
+        ["Father/Husband", member.fatherName, {}],
         ["Date of Birth", member.dob ? dottedDate(member.dob) : "", {}],
         ["Membership ID", member.membershipId, { font: BOLD, color: NAVY, spacing: 0.25 }],
       ];

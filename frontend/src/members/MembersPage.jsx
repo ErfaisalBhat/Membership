@@ -7,14 +7,32 @@ import StatusBadge from "../ui/StatusBadge";
 import Pagination from "../ui/Pagination";
 import { Alert, EmptyState, PageHeader, Spinner, buttonClass, inputClass } from "../ui/form";
 import Icon from "../ui/icons";
+import { RESET_QUESTION, resetDoneMessage } from "../admin/resetApplication";
 
 const FILTER_KEYS = ["search", "type", "status", "expiring", "access", "rejected", "rekyc"];
 const PAGE_SIZES = [25, 50, 100]; // the server allows at most 100
 const DEFAULT_PAGE_SIZE = 50;
 
 // Online applications the admin rejected: who applied, for which plan, when, and why it was rejected.
-function RejectedList({ data, onPage }) {
+function RejectedList({ data, onPage, onReset, onError }) {
   const navigate = useNavigate();
+  const [busy, setBusy] = useState("");
+
+  // "Reset": the applicant is emailed to fill the form again; a payment they made is kept.
+  async function reset(a) {
+    if (!window.confirm(RESET_QUESTION(a.name))) return;
+    onError("");
+    setBusy(a._id);
+    try {
+      const res = await api(`/admin/applications/${a._id}/reset`, { method: "POST" });
+      onReset(resetDoneMessage(a.name, res));
+    } catch (e) {
+      onError(e.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
   if (data.items.length === 0) return <EmptyState>No rejected applications.</EmptyState>;
   return (
     <>
@@ -27,6 +45,7 @@ function RejectedList({ data, onPage }) {
               <th className="px-3 py-1.5">Applied</th>
               <th className="px-3 py-1.5">Rejected</th>
               <th className="px-3 py-1.5">Reason</th>
+              <th className="px-3 py-1.5 text-right">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -45,6 +64,19 @@ function RejectedList({ data, onPage }) {
                   <span className="line-clamp-2" title={a.reviewNote}>
                     {a.reviewNote || "–"}
                   </span>
+                </td>
+                <td className="whitespace-nowrap px-3 py-1.5 text-right">
+                  <button
+                    type="button"
+                    className={`${buttonClass.secondary} px-2.5! py-1! text-xs!`}
+                    disabled={!!busy}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      reset(a);
+                    }}
+                  >
+                    <Icon name="refresh" className="h-3.5 w-3.5" /> {busy === a._id ? "Resetting…" : "Reset"}
+                  </button>
                 </td>
               </tr>
             ))}
@@ -93,6 +125,9 @@ export default function MembersPage() {
 
   // The Rejected tab lists online applications the admin rejected (they never became members).
   const rejected = params.get("rejected") === "1";
+  // Goes up by one to load the list and the tab counts again (after a rejection is reset).
+  const [reload, setReload] = useState(0);
+  const [flash, setFlash] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -111,18 +146,18 @@ export default function MembersPage() {
     return () => {
       alive = false;
     };
-  }, [filterQuery, page, limit, rejected]);
+  }, [filterQuery, page, limit, rejected, reload]);
 
   useEffect(() => {
     api("/members/stats").then(setStats).catch(() => {});
-  }, []);
+  }, [reload]);
 
   const status = params.get("status") || "";
   const expiring = params.get("expiring") === "30";
   const accessOff = params.get("access") === "disabled";
   const hasFilters = FILTER_KEYS.some((k) => params.get(k));
 
-  // Downloads what the open tab and filters show, with every detail, as a CSV for Excel.
+  // Downloads what the open tab and filters show, as a CSV for Excel (members: the list's columns).
   async function exportCsv() {
     setExporting(true);
     setError("");
@@ -149,8 +184,6 @@ export default function MembersPage() {
     { label: "Rejected", count: stats?.rejected, active: rejected, set: { ...off, rejected: "1" } },
     { label: "Debarred", count: stats?.inactive, active: status === "INACTIVE", set: { ...off, status: "INACTIVE" } },
     { label: "Expiring in 30 days", count: stats?.expiringSoon, active: expiring, set: { ...off, expiring: "30" } },
-    { label: "Access disabled", count: stats?.accessDisabled, active: accessOff, set: { ...off, access: "disabled" } },
-    { label: "Re-KYC due", count: stats?.rekycDue, active: rekycDue, set: { ...off, rekyc: "due" } },
   ];
 
   return (
@@ -229,7 +262,22 @@ export default function MembersPage() {
         {!data ? (
           !error && <Spinner />
         ) : rejected ? (
-          <RejectedList data={data} onPage={(p) => update({ page: String(p) })} />
+          <>
+            {flash && (
+              <Alert kind="success" onClose={() => setFlash("")}>
+                {flash}
+              </Alert>
+            )}
+            <RejectedList
+              data={data}
+              onPage={(p) => update({ page: String(p) })}
+              onError={setError}
+              onReset={(message) => {
+                setFlash(message);
+                setReload((n) => n + 1);
+              }}
+            />
+          </>
         ) : data.items.length === 0 ? (
           <EmptyState>{hasFilters ? "No members match these filters." : "No members yet. Use “Add Members” to register the first one."}</EmptyState>
         ) : (

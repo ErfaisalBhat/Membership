@@ -4,9 +4,9 @@
 
 const INDIAN_STATES = [
   "Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chandigarh", "Chhattisgarh",
-  "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jammu and Kashmir",
-  "Jharkhand", "Karnataka", "Kerala", "Ladakh", "Lakshadweep", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya",
-  "Mizoram", "Nagaland", "Odisha", "Puducherry", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura",
+  "Dadra and Nagar Haveli and Daman and Diu", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jammu and Kashmir",
+  "Jharkhand", "Karnataka", "Keralam", "Ladakh", "Lakshadweep", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya",
+  "Mizoram", "Nagaland", "NCT of Delhi", "Odisha", "Puducherry", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura",
   "Uttar Pradesh", "Uttarakhand", "West Bengal",
 ];
 
@@ -17,8 +17,10 @@ const STATE_ALIASES = {
   orissa: "Odisha",
   pondicherry: "Puducherry",
   uttaranchal: "Uttarakhand",
-  nctofdelhi: "Delhi",
-  newdelhi: "Delhi",
+  delhi: "NCT of Delhi",
+  newdelhi: "NCT of Delhi",
+  nationalcapitalterritoryofdelhi: "NCT of Delhi",
+  kerala: "Keralam",
   andamanandnicobar: "Andaman and Nicobar Islands",
   dadraandnagarhaveli: "Dadra and Nagar Haveli and Daman and Diu",
   damananddiu: "Dadra and Nagar Haveli and Daman and Diu",
@@ -55,9 +57,10 @@ function mapDob(dob) {
   return m ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : "";
 }
 
-// Father's name only when care_of is "S/O" or "D/O" (not W/O, C/O, H/O).
+// Father's / husband's name: when care_of is "S/O", "D/O" or "W/O". Not C/O (could be
+// anyone) and not H/O ("husband of" names the wife).
 function fatherFromCareOf(careOf) {
-  const m = /^(?:S|D)\s*\/?\s*O\b[\s:.,-]*(.+)$/i.exec(clean(careOf));
+  const m = /^(?:S|D|W)\s*\/?\s*O\b[\s:.,-]*(.+)$/i.exec(clean(careOf));
   return m ? clean(m[1]) : "";
 }
 

@@ -3,7 +3,7 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const rateLimit = require("express-rate-limit");
 const Admin = require("./Admin");
-const { requireAdmin, hashToken, SESSION_HOURS } = require("./requireAdmin");
+const { requireAdmin, hashToken, SESSION_MINUTES } = require("./requireAdmin");
 
 const router = express.Router();
 
@@ -17,7 +17,11 @@ const loginLimiter = rateLimit({
 
 const MAX_FAILED_LOGINS = 5; // wrong passwords in a row before the account is locked
 const LOCK_MINUTES = 15;
-const MAX_SESSIONS = 10; // devices logged in at once per admin
+const KEEP_REPLACED = 10; // replaced sessions remembered, to tell those devices why they were logged out
+
+const sessionEnd = () => new Date(Date.now() + SESSION_MINUTES * 60 * 1000);
+// Milliseconds left, for the portal's timer (independent of the clock on the admin's computer).
+const msLeft = (expiresAt) => Math.max(0, new Date(expiresAt).getTime() - Date.now());
 
 // Used to make "unknown user" take as long as "wrong password".
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
@@ -46,24 +50,35 @@ router.post("/login", loginLimiter, async (req, res) => {
   }
   if (!admin || !ok) return res.status(401).json({ message: "Invalid username or password." });
 
-  // A new login adds a session; other devices stay logged in. Expired sessions are dropped,
-  // and only the newest MAX_SESSIONS are kept.
+  // One login at a time: the new login replaces any other. A device still logged in is logged
+  // out and told why (requireAdmin: SESSION_REPLACED) on its next request.
   admin.failedLogins = 0;
   admin.lockedUntil = null;
   const token = crypto.randomBytes(32).toString("hex");
-  const expiresAt = new Date(Date.now() + SESSION_HOURS * 3600 * 1000);
+  const expiresAt = sessionEnd();
   const now = new Date();
-  admin.sessions = [...(admin.sessions || []).filter((s) => s.expiresAt > now), { tokenHash: hashToken(token), expiresAt }].slice(
-    -MAX_SESSIONS
-  );
+  const stillOpen = (admin.sessions || []).filter((s) => s.expiresAt > now);
+  admin.replacedSessions = [...(admin.replacedSessions || []), ...stillOpen.map((s) => ({ tokenHash: s.tokenHash, at: now }))].slice(-KEEP_REPLACED);
+  admin.sessions = [{ tokenHash: hashToken(token), expiresAt }];
   await admin.save();
+  if (stillOpen.length) console.log(`[AUTH] Admin "${admin.username}" logged in on another device; the earlier login was logged out.`);
 
-  res.json({ token, username: admin.username, expiresAt });
+  res.json({ token, username: admin.username, expiresAt, expiresIn: msLeft(expiresAt) });
 });
 
-// GET /api/auth/me
+// GET /api/auth/me  (does not extend the session: the portal also uses it to notice a logout)
 router.get("/me", requireAdmin, (req, res) => {
-  res.json({ username: req.admin.username, expiresAt: req.adminSession.expiresAt });
+  res.json({ username: req.admin.username, expiresAt: req.adminSession.expiresAt, expiresIn: msLeft(req.adminSession.expiresAt) });
+});
+
+// POST /api/auth/extend — the admin opened a page of the portal: 30 minutes from now.
+router.post("/extend", requireAdmin, async (req, res) => {
+  const expiresAt = sessionEnd();
+  await Admin.updateOne(
+    { _id: req.admin._id, "sessions.tokenHash": req.adminSession.tokenHash },
+    { $set: { "sessions.$.expiresAt": expiresAt } }
+  );
+  res.json({ expiresAt, expiresIn: msLeft(expiresAt) });
 });
 
 // POST /api/auth/logout  (this device only)

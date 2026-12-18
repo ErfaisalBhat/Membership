@@ -113,7 +113,8 @@ async function checkReference(reference, application) {
   if (type && !coversFee(payment.amount, type.fee)) {
     return { verified: false, note: `Received Rs. ${payment.amount}, but the ${type.label} fee is Rs. ${type.fee}.`, payment };
   }
-  return { verified: true, note: `Payment verified: Rs. ${payment.amount}${payment.method ? ` by ${payment.method}` : ""}.`, payment };
+  // The fee, without Zoho's convenience fee.
+  return { verified: true, note: `Payment verified: Rs. ${type ? type.fee : payment.amount}${payment.method ? ` by ${payment.method}` : ""}.`, payment };
 }
 
 // "I have completed the payment": links a payment Zoho has already reported for this email

@@ -321,8 +321,12 @@ function Dashboard() {
   const [error, setError] = useState("");
   const [renewRequest, setRenewRequest] = useState(0);
   const planSwitch = usePlanSwitch();
+  const { config } = useConfig();
   const member = account.member;
   const plans = account.plans || [];
+  // Plans held before a plan change, newest first (planHistory is stored oldest first).
+  const pastPlans = [...(member.planHistory || [])].reverse();
+  const planLabel = (key) => config?.membershipTypes?.find((t) => t.key === key)?.label || key;
 
   useEffect(() => {
     if (!member.documents?.photo) return;
@@ -360,7 +364,7 @@ function Dashboard() {
     <div className="bg-slate-50">
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Welcome back</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Welcome to Membership Portal</h1>
         <button type="button" className={buttonClass.secondary} onClick={logout}>
           <Icon name="logout" className="h-4 w-4" /> Log Out
         </button>
@@ -415,6 +419,25 @@ function Dashboard() {
                   )}
                 </dd>
               </div>
+              {pastPlans.length > 0 && (
+                <div className="col-span-full">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                    {pastPlans.length > 1 ? "Previous memberships" : "Previous membership"}
+                  </dt>
+                  <dd className="mt-1 space-y-1">
+                    {pastPlans.map((p) => (
+                      <p key={p._id || p.membershipId} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm">
+                        <span className="font-mono font-semibold text-slate-700">{p.membershipId}</span>
+                        <span className="text-slate-700">{planLabel(p.membershipType)}</span>
+                        <span className="text-xs tabular-nums text-slate-500">
+                          {p.from ? `${formatDate(p.from)} – ` : "Until "}
+                          {formatDate(p.endedOn)}
+                        </span>
+                      </p>
+                    ))}
+                  </dd>
+                </div>
+              )}
             </dl>
             {member.status === "INACTIVE" && member.statusReason && <p className="mt-4 text-sm text-slate-600">Reason: {member.statusReason}</p>}
           </div>

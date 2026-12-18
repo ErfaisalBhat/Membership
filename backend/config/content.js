@@ -43,6 +43,8 @@ module.exports = {
     },
     { title: "Appeals", text: "All appeals shall be referred to the Governing Body, whose decision shall be final." },
     { title: "Re-admission", text: "A member whose membership has been terminated may be re-admitted upon payment of all dues to the Society, at the final discretion of the Governing Body." },
+    { title: "Refund Policy", text: "All membership fees are non-refundable once paid, under any circumstances." },
+    { title: "Jurisdiction", text: "All disputes arising from or relating to membership shall be subject to the exclusive jurisdiction of the courts at New Delhi, India." },
     { title: "Declaration", text: "By submitting an application, the applicant declares that all information and documents furnished are true and valid, and agrees to be bound by the Memorandum of Association and the Rules and Regulations of the Society, as amended from time to time." },
   ],
 

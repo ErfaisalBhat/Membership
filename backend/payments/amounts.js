@@ -11,4 +11,11 @@ function coversFee(paid, fee) {
   return p >= f - 0.001 && p <= f + Math.max(EXTRA_MIN, f * EXTRA_SHARE) + 0.001;
 }
 
-module.exports = { coversFee };
+// The amount paid without Zoho's convenience fee: the fee when the payment covers it, otherwise
+// the amount as paid (e.g. the fee has changed since).
+function withoutSurcharge(paid, fee) {
+  const p = Number(paid) || 0;
+  return coversFee(p, fee) ? Number(fee) : p;
+}
+
+module.exports = { coversFee, withoutSurcharge };

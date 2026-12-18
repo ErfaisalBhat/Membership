@@ -787,7 +787,7 @@ export default function JoinPage() {
           </div>
           <h2 className="mt-4 text-lg font-semibold text-slate-900">Fill your details automatically with DigiLocker</h2>
           <p className="mt-2 text-sm text-slate-600">
-            Log in to DigiLocker with your Aadhaar and allow access. Your name, date of birth, gender, father's name, address and photograph are
+            Log in to DigiLocker with your Aadhaar and allow access. Your name, date of birth, gender, father's / husband's name, address and photograph are
             taken from your Aadhaar, and you do not need to upload an ID card. Only the last 4 digits of your Aadhaar number are kept.
           </p>
           {digiNotice && (
@@ -824,9 +824,9 @@ export default function JoinPage() {
           </div>
 
           {digi && (
-            <Alert kind="success" title="Details filled from your Aadhaar">
-              Verified through DigiLocker (Aadhaar ending {digi.last4 || "····"}). The greyed-out fields and the photograph come from your Aadhaar
-              and cannot be changed. Please fill in the rest.
+            <Alert kind="success" title="Details Auto-filled from Aadhaar">
+              Your identity has been verified through DigiLocker (Aadhaar ending in {digi.last4 || "····"}). The pre-filled fields and your
+              photograph come from your Aadhaar record and cannot be edited. Please complete the remaining fields to continue.
             </Alert>
           )}
 
@@ -867,7 +867,7 @@ export default function JoinPage() {
                           {t.items.map((item, j) => (
                             <li key={item} className="flex gap-1.5">
                               <span className="w-6 shrink-0">({String.fromCharCode(97 + j)})</span>
-                              <span className="flex-1">{item}</span>
+                              <span className="min-w-0 flex-1 text-justify hyphens-auto">{item}</span>
                             </li>
                           ))}
                         </ol>
@@ -894,7 +894,7 @@ export default function JoinPage() {
 
           <div className="flex justify-end">
             <button type="submit" className={buttonClass.primary} disabled={busy}>
-              {busy ? "Saving…" : paidOrder ? "Submit application for review" : "Save and continue to payment"}
+              {busy ? "Saving…" : paidOrder ? "Submit application for review" : "Save and Proceed"}
             </button>
           </div>
         </form>
@@ -910,9 +910,9 @@ export default function JoinPage() {
                   and ID card are issued as soon as the payment is confirmed.
                 </Alert>
               ) : (
-                <Alert kind="info" title="Your details are saved">
-                  Pay the membership fee to send your application to the membership office for review. Once it is approved, your membership
-                  number, ID card and receipt are emailed to you.
+                <Alert kind="info" title="Your Details Have Been Saved">
+                  To submit your application, please pay the membership fee. Your application will then go to the Membership Office for review.
+                  Once it is approved, your membership number, ID card and payment receipt will be sent to you by email.
                 </Alert>
               )}
             </div>
@@ -939,7 +939,7 @@ export default function JoinPage() {
             )}
             <p className="mt-5 border-t border-slate-100 pt-4 text-xs text-slate-500">
               {application.status === "UNPAID" ? "" : `Please pay within ${config.pendingApplicationDays} days of approval. `}
-              If you leave now, come back to this page and verify the same email to continue.
+              If you leave this page, you can continue later by returning here and verifying the same email address.
             </p>
           </Card>
 
@@ -993,7 +993,7 @@ export default function JoinPage() {
                 <Checkout checkout={checkout} onResult={onResult} onCancel={onCancel} />
               ) : (
                 <button type="button" className={`${buttonClass.primary} w-full`} disabled={busy} onClick={pay}>
-                  {busy ? "Please wait…" : "Pay now"}
+                  {busy ? "Please wait…" : "Pay"}
                 </button>
               )}
               <p className="text-xs text-slate-500">UPI, cards and net banking are accepted.</p>

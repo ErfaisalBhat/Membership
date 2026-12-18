@@ -13,8 +13,9 @@ const pick = (v) => (v && typeof v.toObject === "function" ? v.toObject() : v);
 
 // Change when the way cards are drawn changes, so the copies in Drive are replaced
 // (2: signature backgrounds also removed from shadowed / unevenly lit photos;
-//  4: after a plan change the back shows the previous membership IDs).
-const CARD_DESIGN = 4;
+//  4: after a plan change the back shows the previous membership IDs;
+//  5: "Father/Husband" label instead of "Father's Name").
+const CARD_DESIGN = 5;
 
 // Everything printed on the card.
 function fingerprint(member) {

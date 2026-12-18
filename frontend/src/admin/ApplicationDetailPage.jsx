@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, api, apiBlob } from "../api/client";
 import FileViewer from "../ui/FileViewer";
+import { RESET_QUESTION, resetDoneMessage } from "./resetApplication";
 import { useConfig } from "../api/useConfig";
 import { formatBytes, formatDate, formatMoney, todayISO } from "../shared/format";
 import { digitsOnly } from "../shared/inputRules";
@@ -255,6 +256,23 @@ export default function ApplicationDetailPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  // Rejected: "Reset" asks the applicant to fill the form again; a payment they made is kept.
+  const [resetting, setResetting] = useState(false);
+  async function resetRejection() {
+    if (!window.confirm(RESET_QUESTION(a.name))) return;
+    setError("");
+    setFlash("");
+    setResetting(true);
+    try {
+      const res = await api(`/admin/applications/${id}/reset`, { method: "POST" });
+      updated(res.application, resetDoneMessage(a.name, res));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setResetting(false);
+    }
+  }
+
   // Registered as a member (approved after paying online, or paid offline): open the member.
   const registered = (res) =>
     navigate(`/admin/members/${res.memberId}`, {
@@ -267,7 +285,7 @@ export default function ApplicationDetailPage() {
       .catch((e) => setError(e.message));
   }, [id]);
 
-  // "Check with Zoho": ask the gateway again about a payment not marked paid (e.g. the money was
+  // "Check payment status": ask the gateway again about a payment not marked paid (e.g. the money was
   // taken but the site could not confirm it). Paid: the application goes for review as usual.
   const [checking, setChecking] = useState("");
   async function checkPayment(order) {
@@ -278,9 +296,9 @@ export default function ApplicationDetailPage() {
       const res = await api(`/admin/payments/${order._id}/check`, { method: "POST" });
       setData(await api(`/admin/applications/${id}`));
       const status = res.order?.status;
-      if (status === "PAID") setFlash("Payment confirmed by Zoho.");
-      else if (status === "FAILED") setError(res.order.failureReason || "Zoho reports this payment as not completed.");
-      else setError(res.order?.failureReason || "Zoho has not confirmed a payment for this yet.");
+      if (status === "PAID") setFlash("Payment confirmed.");
+      else if (status === "FAILED") setError(res.order.failureReason || "This payment was not completed.");
+      else setError(res.order?.failureReason || "No payment has been confirmed for this yet.");
     } catch (e) {
       setError(e.message);
     } finally {
@@ -301,9 +319,12 @@ export default function ApplicationDetailPage() {
   const isInstitution = a.membershipType === "INSTITUTIONAL";
   // Documents are kept for every application, rejected and cancelled ones included.
   const docsGone = !Object.values(a.documents || {}).some(Boolean);
-  // "Check with Zoho" only while the application is open and no payment is linked to it yet
+  // "Check payment status" only while the application is open and no payment is linked to it yet
   // (otherwise the same money would be linked twice).
   const canCheckPayments = ["UNPAID", "PENDING", "APPROVED"].includes(a.status) && !a.paymentOrderId && !a.paidOnPage && !a.paymentReference;
+  // Payment history lists successful payments only (orders come newest first).
+  const paidOrders = data.orders.filter((o) => o.status === "PAID");
+  const lastAttempt = data.orders.find((o) => o.status !== "PAID") || null;
   const openDoc = (key) =>
     setViewing({
       path: `/admin/applications/${id}/files/${key}`,
@@ -333,7 +354,7 @@ export default function ApplicationDetailPage() {
           ]
         : [
             ["Full name", a.name],
-            ["Father's name", a.fatherName],
+            ["Father's / Husband's name", a.fatherName],
             ["Mother's name", a.motherName],
             ["Gender", a.gender],
             ["Date of birth", formatDate(a.dob)],
@@ -439,9 +460,15 @@ export default function ApplicationDetailPage() {
         </Alert>
       )}
       {a.status === "REJECTED" && (
-        <Alert kind="warning" title="Reason">
-          {a.reviewNote}
-        </Alert>
+        <div className="flex flex-col gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <div className="font-semibold">Reason</div>
+            <div>{a.reviewNote}</div>
+          </div>
+          <button type="button" className={`${buttonClass.secondary} shrink-0`} disabled={resetting} onClick={resetRejection}>
+            <Icon name="refresh" className="h-4 w-4" /> {resetting ? "Resetting…" : "Reset"}
+          </button>
+        </div>
       )}
 
       {a.status === "PAID" && a.memberId && (
@@ -504,10 +531,24 @@ export default function ApplicationDetailPage() {
             </Card>
 
             <Card title="Payment history" padded={false}>
-              {data.orders.length === 0 && !data.pagePayment ? (
-                <p className="px-5 py-3 text-sm text-slate-500">
-                  {a.paidOnPage ? "Paid on the payment page. The transaction ID has not been received yet." : "No online payment has been started."}
-                </p>
+              {paidOrders.length === 0 && !data.pagePayment ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+                  <p className="text-sm text-slate-500">
+                    {a.paidOnPage ? "Paid on the payment page. The transaction ID has not been received yet." : "No successful payment yet."}
+                  </p>
+                  {/* Unfinished attempts are not listed; the latest can still be checked, in case
+                      the applicant paid and the payment was not confirmed. */}
+                  {lastAttempt && lastAttempt.provider !== "test" && canCheckPayments && (
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-brand-700 underline hover:text-brand-800 disabled:opacity-60"
+                      disabled={!!checking}
+                      onClick={() => checkPayment(lastAttempt)}
+                    >
+                      {checking === lastAttempt._id ? "Checking…" : "Check payment status"}
+                    </button>
+                  )}
+                </div>
               ) : (
                 <ul className="divide-y divide-slate-100">
                   {data.pagePayment && (
@@ -532,7 +573,7 @@ export default function ApplicationDetailPage() {
                       )}
                     </li>
                   )}
-                  {data.orders.map((o) => (
+                  {paidOrders.map((o) => (
                     <li key={o._id} className="flex items-center justify-between gap-3 px-5 py-2.5">
                       <div className="min-w-0">
                         <p className="font-mono text-xs text-slate-800">{o.orderNo}</p>
@@ -542,21 +583,8 @@ export default function ApplicationDetailPage() {
                           </p>
                         )}
                         <p className="text-xs text-slate-500">{formatDate(o.createdAt)}</p>
-                        {o.failureReason && <p className="mt-0.5 text-xs text-slate-500">{o.failureReason}</p>}
                       </div>
-                      <div className="flex shrink-0 flex-col items-end gap-1.5">
-                        <StatusBadge status={o.status} />
-                        {o.status !== "PAID" && o.provider !== "test" && canCheckPayments && (
-                          <button
-                            type="button"
-                            className="text-xs font-medium text-brand-700 underline hover:text-brand-800 disabled:opacity-60"
-                            disabled={!!checking}
-                            onClick={() => checkPayment(o)}
-                          >
-                            {checking === o._id ? "Checking…" : "Check with Zoho"}
-                          </button>
-                        )}
-                      </div>
+                      <StatusBadge status={o.status} />
                     </li>
                   ))}
                 </ul>

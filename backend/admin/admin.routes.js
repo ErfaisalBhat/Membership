@@ -5,7 +5,7 @@ const Member = require("../members/Member");
 const PaymentOrder = require("../payments/PaymentOrder");
 const ZohoPayment = require("../payments/ZohoPayment");
 const { referenceRegex, verifyApplication } = require("../payments/zohoPage");
-const { coversFee } = require("../payments/amounts");
+const { coversFee, withoutSurcharge } = require("../payments/amounts");
 const { MEMBERSHIP_TYPES, PAYMENT_PAGES, isMembershipType } = require("../config/membership");
 const { currentFees, saveFees } = require("../settings/fees");
 const { planAccessInfo, setPlanEnabled } = require("../settings/planAccess");
@@ -22,13 +22,14 @@ const {
   currentSecretarySignature,
   saveSecretarySignature,
 } = require("../settings/secretarySignature");
-const { sendCardEmail, sendApplicationApprovedEmail, sendApplicationRejectedEmail, trySend } = require("../mail/mailer");
+const { sendCardEmail, sendApplicationApprovedEmail, sendApplicationRejectedEmail, sendApplicationResetEmail, trySend } = require("../mail/mailer");
 const { providerByName, paymentsProblem, activeProvider } = require("../payments/provider");
 const {
   createMemberFromApplication,
   registerPaidApplication,
   confirmFromBrowser,
   serializeOrder,
+  orderNote,
   closeUnfinishedOrders,
 } = require("../payments/service");
 
@@ -174,7 +175,7 @@ router.get("/applications/export.csv", async (req, res) => {
   const items = await Application.find(filter).sort(sort).lean();
   const header = [
     "Name", "Contact Person", "Email", "WhatsApp", "Plan", "Status", "Applied On", "Reviewed On", "Reason",
-    "Gender", "Date of Birth", "Father's Name", "Mother's Name", "Address Line 1", "Address Line 2", "City", "State",
+    "Gender", "Date of Birth", "Father's / Husband's Name", "Mother's Name", "Address Line 1", "Address Line 2", "City", "State",
     "Pincode", "Institution", "Department", "Designation", "ID Proof", "Aadhaar Verified", "PAN",
   ];
   const rows = items.map((a) => [
@@ -197,14 +198,16 @@ router.get("/applications/:id", async (req, res) => {
   }
   const orders = await PaymentOrder.find({ applicationId: application._id }).sort({ createdAt: -1 }).lean();
   // Paid on the payment page: the payment as reported by the webhook (transaction ID, amount ...).
+  // amount: without the gateway's convenience fee.
   const page = application.paymentReference
     ? await ZohoPayment.findOne({ paymentId: referenceRegex(application.paymentReference) }).lean()
     : null;
+  const planFee = MEMBERSHIP_TYPES[application.membershipType]?.fee;
   const pagePayment = application.paymentReference
     ? {
         transactionId: application.paymentReference,
         status: page ? page.status : "",
-        amount: page ? page.amount : 0,
+        amount: page ? withoutSurcharge(page.amount, planFee) : 0,
         method: page ? page.method : "",
         paidAt: page ? page.paidAt || page.createdAt : null,
       }
@@ -321,6 +324,47 @@ router.post("/applications/:id/reject", async (req, res) => {
   res.json({ application: serializeApplication(application, { full: true }), email });
 });
 
+// POST /api/admin/applications/:id/reset
+// The applicant fills the application form again; a payment they made is kept. The rejection is
+// withdrawn (the application is closed as "Reset", so the join page no longer shows "not
+// approved"), and the applicant is emailed a link to the form. Their new application takes over
+// the payment automatically (join.routes: unusedPaidOrder / unusedPaymentReference), so they do
+// not pay again. Its documents are kept.
+router.post("/applications/:id/reset", async (req, res) => {
+  const application = await loadById(Application, req.params.id, res, "Application");
+  if (!application) return;
+  if (application.status !== "REJECTED") return res.status(400).json({ message: "Only rejected applications can be reset." });
+  if (await Member.exists({ email: application.email })) {
+    return res.status(409).json({ message: "A member with this email address already exists." });
+  }
+  if (await Application.exists({ _id: { $ne: application._id }, email: application.email, status: { $in: Application.OPEN_STATUSES } })) {
+    return res.status(409).json({ message: "This applicant has already submitted a new application." });
+  }
+
+  // Is the payment of this application still unused (so the new application takes it over)?
+  const order = await paidOrderOf(application);
+  const orderKept = !!order && order.status === "PAID" && !order.memberId;
+  const referenceKept =
+    !!application.paymentReference &&
+    !(await Application.exists({
+      _id: { $ne: application._id },
+      paymentReference: application.paymentReference,
+      status: { $nin: ["REJECTED", "CANCELLED"] },
+    }));
+
+  application.status = "CANCELLED";
+  application.cancelReason = "Reset by the office: the applicant fills the form again.";
+  await application.save(); // its documents are kept
+  if (orderKept) {
+    order.failureReason = "Application reset. The payment is kept for this applicant's new application.";
+    await order.save();
+  }
+  const paid = orderKept || referenceKept;
+  const email = await trySend(() => sendApplicationResetEmail(application, { paid, amount: orderKept ? order.amount : null }));
+  console.log(`[APPLICATION] ${application._id} (${application.email}): reset by ${(req.admin && req.admin.email) || "admin"}${paid ? ", payment kept" : ""}.`);
+  res.json({ application: serializeApplication(application, { full: true }), paid, email });
+});
+
 // POST /api/admin/applications/:id/record-payment { amount, mode, reference, date }
 // The applicant paid offline (bank transfer, cash ...): approve and register them now.
 router.post("/applications/:id/record-payment", async (req, res) => {
@@ -387,14 +431,14 @@ router.get("/payments/export.csv", async (req, res) => {
   const STATUS = { PAID: "Paid", CREATED: "In progress", FAILED: "Failed" };
   const header = [
     "Date", "Order No", "Name", "Email", "Membership ID", "For", "Plan", "Amount", "Currency", "Status",
-    "Paid On", "Receipt No", "Method", "Gateway", "Gateway Payment ID", "Period From", "Period To", "Note",
+    "Paid On", "Receipt No", "Method", "Transaction ID", "Period From", "Period To", "Note",
   ];
   const rows = orders.map((o) => [
     displayDate(o.createdAt), o.orderNo, o.name, o.email, (o.memberId && membershipIds.get(String(o.memberId))) || "",
     o.purpose === "NEW" ? "New membership" : "Renewal", MEMBERSHIP_TYPES[o.membershipType]?.label || o.membershipType,
     o.amount, o.currency, STATUS[o.status] || o.status, o.paidAt ? displayDate(o.paidAt) : "", o.receiptNo,
-    o.paymentMethod, o.provider, o.providerPaymentId, o.periodFrom ? displayDate(o.periodFrom) : "",
-    o.periodFrom ? (o.periodTo ? displayDate(o.periodTo) : "Lifetime") : "", o.failureReason,
+    o.paymentMethod, o.providerPaymentId, o.periodFrom ? displayDate(o.periodFrom) : "",
+    o.periodFrom ? (o.periodTo ? displayDate(o.periodTo) : "Lifetime") : "", orderNote(o.failureReason),
   ]);
   sendCsv(res, "payments", header, rows);
 });

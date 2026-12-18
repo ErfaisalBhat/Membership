@@ -12,7 +12,7 @@ const { serializeMember, serializeRow, effectiveStatus } = require("./serialize"
 const { displayDate } = require("../shared/dates");
 const { sendCsv } = require("../shared/csv");
 const { renewalPeriod } = require("./renewal");
-const { rekycDueFilter, rekycDueOn, lastKycDate } = require("./rekyc");
+const { rekycDueFilter, rekycDueOn } = require("./rekyc");
 const { addPayment } = require("../payments/service");
 const { currentSecretarySignature } = require("../settings/secretarySignature");
 const Application = require("../join/Application");
@@ -95,36 +95,19 @@ router.get("/", async (req, res) => {
 });
 
 // GET /api/members/export.csv?search=&type=&status=&expiring=30&access=disabled
-// Every member matching the list's filters, with all their details (not the uploaded files).
+// Every member matching the list's filters, with the same columns as the Members list.
 router.get("/export.csv", async (req, res) => {
   const members = await Member.find(adminMemberFilter(req.query)).sort({ createdAt: -1 }).lean();
   const STATUS = { ACTIVE: "Active", EXPIRED: "Expired", INACTIVE: "Debarred" };
-  const header = [
-    "Membership ID", "Previous Membership IDs", "Name", "Contact Person", "Membership Type", "Status", "Status Reason",
-    "Access Disabled", "Date of Membership", "Current Plan Since", "Valid Till", "Joined", "Email", "WhatsApp", "Gender",
-    "Date of Birth", "Father's Name", "Mother's Name", "Address Line 1", "Address Line 2", "City", "State", "Pincode",
-    "Affiliated", "Institution", "Department", "Designation", "Institution State", "ID Proof", "Aadhaar Verified",
-    "Aadhaar Last 4", "PAN", "PAN Verified", "Last KYC", "Re-KYC Due On", "Shown in Directory", "Payments", "Total Paid", "Last Payment Date",
-    "Last Payment Amount", "Last Payment Mode", "Last Payment Reference", "Last Receipt No", "Remarks (Office Use)",
-    "Registered On",
-  ];
-  const rows = members.map((m) => {
-    const payments = [...(m.payments || [])].sort((a, b) => new Date(a.date) - new Date(b.date));
-    const last = payments[payments.length - 1] || {};
-    const a = m.address || {};
-    const af = m.affiliation || {};
-    return [
-      m.membershipId, (m.planHistory || []).map((p) => p.membershipId).join(", "), m.name, m.contactPerson,
-      MEMBERSHIP_TYPES[m.membershipType]?.label || m.membershipType, STATUS[effectiveStatus(m)] || m.status, m.statusReason,
-      m.accessDisabled ? "Yes" : "No", displayDate(m.joinDate), displayDate(m.planStartDate || m.joinDate),
-      m.expiryDate ? displayDate(m.expiryDate) : "Lifetime", m.source === "ONLINE" ? "Online" : "Office", m.email,
-      m.whatsapp, m.gender, displayDate(m.dob), m.fatherName, m.motherName, a.line1, a.line2, a.city, a.state, a.pincode,
-      m.affiliated ? "Yes" : "No", af.institution, af.department, af.designation, af.state, m.idProofType,
-      m.aadhaar?.verified ? "Yes" : "No", m.aadhaar?.last4, m.pan?.number, m.pan?.verified ? "Yes" : "No",
-      rekycDueOn(m) ? displayDate(lastKycDate(m)) : "", displayDate(rekycDueOn(m)), m.showInPublicList ? "Yes" : "No", payments.length, payments.reduce((s, p) => s + (Number(p.amount) || 0), 0),
-      displayDate(last.date), last.amount, last.mode, last.reference, last.receiptNo, m.remarks, displayDate(m.createdAt),
-    ];
-  });
+  const header = ["Name", "Membership ID", "Type", "Status", "Joined", "Valid Till"];
+  const rows = members.map((m) => [
+    m.name,
+    m.membershipId,
+    MEMBERSHIP_TYPES[m.membershipType]?.label || m.membershipType,
+    STATUS[effectiveStatus(m)] || m.status,
+    displayDate(m.joinDate),
+    m.expiryDate ? displayDate(m.expiryDate) : "Lifetime",
+  ]);
   sendCsv(res, "members", header, rows);
 });
 

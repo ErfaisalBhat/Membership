@@ -80,7 +80,11 @@ function checkoutPayload(order, client) {
 // details are filled (no application yet).
 async function startCheckout({ purpose, application = null, member = null, applicant = null }) {
   const problem = paymentsProblem();
-  if (problem) throw new PaymentError(`${problem} Please contact the membership office to pay.`, 503);
+  // The reason (gateway name, missing settings) is for the server log only, not for the payer.
+  if (problem) {
+    console.error("[PAYMENT] Online payment unavailable:", problem);
+    throw new PaymentError("Online payment is not available at the moment. Please contact the membership office to pay.", 503);
+  }
   const provider = activeProvider();
 
   const person = application || member || applicant;
@@ -115,7 +119,7 @@ async function startCheckout({ purpose, application = null, member = null, appli
     return checkoutPayload(order, client);
   } catch (err) {
     order.status = "FAILED";
-    order.failureReason = `Could not start payment: ${err.message}`;
+    order.failureReason = "The payment could not be started."; // the gateway's error is in the server log
     await order.save();
     console.error("[PAYMENT] createCheckout failed:", err.message);
     throw new PaymentError("The payment could not be started. Please try again in a few minutes.", 502);
@@ -310,6 +314,14 @@ async function confirmFromBrowser(order, clientResult) {
   return applyResult(order, result);
 }
 
+// The order's note without the gateway's name or raw error (notes saved before these were kept
+// out, e.g. "Payment failed at Zoho (...)", "Could not start payment: Zoho POST ... failed").
+function orderNote(reason) {
+  const r = String(reason || "");
+  if (r.startsWith("Could not start payment:")) return "The payment could not be started.";
+  return r.replace(/\s+at Zoho\b/gi, "").replace(/\bZoho\s*/gi, "").trim();
+}
+
 function serializeOrder(o) {
   return {
     _id: o._id,
@@ -325,7 +337,7 @@ function serializeOrder(o) {
     provider: o.provider,
     providerPaymentId: o.providerPaymentId,
     paymentMethod: o.paymentMethod,
-    failureReason: o.failureReason,
+    failureReason: orderNote(o.failureReason),
     receiptNo: o.receiptNo,
     paidAt: o.paidAt,
     createdAt: o.createdAt,
@@ -361,4 +373,5 @@ module.exports = {
   failOrder,
   confirmFromBrowser,
   serializeOrder,
+  orderNote,
 };

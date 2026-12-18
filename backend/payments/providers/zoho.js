@@ -81,7 +81,7 @@ function mapPayment(order, payment) {
     return { status: "PAID", paymentId: payment.payment_id, method };
   }
   if (["failed", "canceled", "blocked"].includes(payment.status)) {
-    return { status: "FAILED", paymentId: payment.payment_id, method, reason: `Payment ${payment.status} at Zoho.` };
+    return { status: "FAILED", paymentId: payment.payment_id, method, reason: `Payment ${payment.status}.` };
   }
   return { status: "PENDING", paymentId: payment.payment_id, method }; // initiated, incomplete ...
 }
@@ -167,7 +167,7 @@ module.exports = {
     // (payment page only) the signature check above is what proves it came from Zoho.
     const payment = hasApiKeys() ? await getPayment(sent.payment_id) : sent;
     const mapped = mapPayment(null, payment);
-    if (mapped.status === "FAILED" && sent.failure_code) mapped.reason = `Payment failed at Zoho (${sent.failure_code}).`;
+    if (mapped.status === "FAILED" && sent.failure_code) mapped.reason = `Payment failed (${sent.failure_code}).`;
     return {
       sessionId: payment.payments_session_id || "",
       amount: Number(payment.amount),

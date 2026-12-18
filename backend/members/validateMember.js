@@ -194,7 +194,7 @@ function validateMember(input, { files = {}, existing = null, mode = "admin", aa
     required(errors, "motherName", data.motherName, "Mother's name is required.");
     format(errors, "motherName", data.motherName, PERSON_NAME_RE, PERSON_NAME_MSG);
     data.fatherName = personNameCase(input.fatherName);
-    required(errors, "fatherName", data.fatherName, "Father's name is required.");
+    required(errors, "fatherName", data.fatherName, "Father's / Husband's name is required.");
     if (!aadhaarVerified) format(errors, "fatherName", data.fatherName, PERSON_NAME_RE, PERSON_NAME_MSG);
     data.gender = s(input.gender);
     if (!GENDERS.includes(data.gender)) errors.gender = "Select gender.";

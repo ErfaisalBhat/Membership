@@ -139,21 +139,21 @@ export default function HomePage() {
       <section className="mx-auto max-w-6xl px-4 py-4 sm:px-6">
         <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
           <h2 className="text-[15px] font-semibold text-slate-900">Terms and Conditions of Membership</h2>
-          {/* Two flowing columns on wide screens (no row-height gaps between short and long items). */}
-          <ol className="mt-2 gap-x-6 text-[11px] leading-snug text-slate-600 lg:columns-2">
+          {/* One column: justified text in two narrow columns left wide gaps between words. */}
+          <ol className="mt-2 space-y-2 text-xs leading-relaxed text-slate-600">
             {content.terms.map((t, i) => (
-              <li key={t.title} className="mb-1.5 flex break-inside-avoid gap-2">
-                <span className="mt-px flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[9px] font-semibold text-brand-700">{i + 1}</span>
+              <li key={t.title} className="flex gap-2.5">
+                <span className="mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-brand-50 text-[10px] font-semibold tabular-nums text-brand-700">{i + 1}</span>
                 <div className="min-w-0 flex-1">
                   <p className="text-justify hyphens-auto">
                     <span className="font-semibold text-slate-900">{t.title}.</span> {t.text}
                   </p>
                   {t.items && (
-                    <ol className="mt-0.5 space-y-0.5">
+                    <ol className="mt-1 space-y-0.5">
                       {t.items.map((item, j) => (
                         <li key={item} className="flex gap-1">
-                          <span className="w-4 shrink-0">({String.fromCharCode(97 + j)})</span>
-                          <span className="flex-1">{item}</span>
+                          <span className="w-[22px] shrink-0">({String.fromCharCode(97 + j)})</span>
+                          <span className="min-w-0 flex-1 text-justify hyphens-auto">{item}</span>
                         </li>
                       ))}
                     </ol>

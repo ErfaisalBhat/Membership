@@ -154,7 +154,7 @@ export default function MemberFormPage() {
     <form onSubmit={submit} noValidate className="mx-auto max-w-3xl">
       <div ref={topRef}>
         <PageHeader
-          title={isEdit ? "Edit member" : "Add Member"}
+          title={isEdit ? "Edit Member" : "Add Member"}
           subtitle={isEdit ? membershipId : "Register a member whose application was submitted offline or whose payment was made at the office."}
           back={
             <Link to={cancelTo} className="text-sm text-slate-500 hover:text-slate-800">
@@ -169,7 +169,7 @@ export default function MemberFormPage() {
 
         <Section title="Membership">
           <Field
-            label="Membership type"
+            label="Membership Type"
             htmlFor="membershipType"
             required
             error={errors.membershipType}
@@ -207,7 +207,7 @@ export default function MemberFormPage() {
             </Field>
           )}
           {!isEdit && showRest && (
-            <Field label="Date of joining" htmlFor="joinDate" required error={errors.joinDate} hint="Validity is counted from this date.">
+            <Field label="Date of Joining" htmlFor="joinDate" required error={errors.joinDate} hint="Validity is counted from this date.">
               <DateInput
                 id="joinDate"
                 max={todayISO()}
@@ -226,7 +226,7 @@ export default function MemberFormPage() {
 
             {/* Honorary / Emeritus have no fee, so there is no payment to record. */}
             {!isEdit && !typeInfo(config, type)?.adminOnly && (
-              <Section title="Payment received">
+              <Section title="Payment Received">
                 <Field label="Amount (₹)" htmlFor="payment.amount" required error={errors["payment.amount"]}>
                   <input
                     id="payment.amount"
@@ -239,7 +239,7 @@ export default function MemberFormPage() {
                   />
                 </Field>
                 <Field
-                  label="Payment mode"
+                  label="Payment Mode"
                   htmlFor="payment.mode"
                   required
                   error={errors["payment.mode"]}
@@ -263,11 +263,11 @@ export default function MemberFormPage() {
                   </select>
                 </Field>
                 {form.payment.mode !== WAIVED && (
-                  <Field label="Transaction / receipt reference" htmlFor="payment.reference" error={errors["payment.reference"]} hint="UTR, UPI reference, cheque or receipt number.">
+                  <Field label="Transaction / Receipt Reference" htmlFor="payment.reference" error={errors["payment.reference"]} hint="UTR, UPI reference, cheque or receipt number.">
                     <input id="payment.reference" className={inputClass(errors["payment.reference"])} value={form.payment.reference} onChange={(e) => set("payment.reference", e.target.value)} />
                   </Field>
                 )}
-                <Field label={form.payment.mode === WAIVED ? "Date" : "Payment date"} htmlFor="payment.date" required error={errors["payment.date"]}>
+                <Field label={form.payment.mode === WAIVED ? "Date" : "Payment Date"} htmlFor="payment.date" required error={errors["payment.date"]}>
                   <DateInput
                     id="payment.date"
                     max={todayISO()}
