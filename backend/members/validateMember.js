@@ -1,5 +1,6 @@
 const { isMembershipType, isAdminOnlyType, GENDERS, ID_PROOF_TYPES, PAYMENT_MODES } = require("../config/membership");
 const { parseDateOnly, todayIST, ageOn } = require("../shared/dates");
+const { personNameCase } = require("../shared/nameCase");
 const { AADHAAR_LINE_MAX } = require("../digilocker/aadhaar");
 const { normalizePan, panProblem, holderType } = require("../pan/pan");
 
@@ -24,17 +25,6 @@ function format(errors, key, value, re, message) {
 }
 
 const s = (v) => (v == null ? "" : String(v)).trim();
-
-// Names are saved with a capital at the start of each word, whatever was typed:
-// "faisal mushtaq bhat" / "FAISAL MUSHTAQ BHAT" -> "Faisal Mushtaq Bhat",
-// "a.k. sharma" -> "A.K. Sharma", "d'souza" -> "D'Souza", "ram-kumar" -> "Ram-Kumar".
-// Extra spaces are dropped. Letters of other scripts (Hindi …) are left as they are.
-function personNameCase(v) {
-  return s(v)
-    .replace(/\s+/g, " ")
-    .toLowerCase()
-    .replace(/(^|[\s.'’-])(\p{Ll})/gu, (m, sep, ch) => sep + ch.toUpperCase());
-}
 
 // Institution names: only the first letter of each word is made capital; the rest is kept as
 // typed, so short forms stay ("indian institute of technology (IIT)" -> "Indian Institute Of
@@ -77,7 +67,7 @@ function validatePayment(input, errors, { defaultDate, prefix = "payment" }) {
     errors[`${prefix}.amount`] = "Enter the amount received.";
   }
   const reference = waived ? "" : s(input.reference);
-  if (reference.length > 100) errors[`${prefix}.reference`] = "Must be at most 100 characters.";
+  if (!waived) required(errors, `${prefix}.reference`, reference, "Enter the UTR, UPI reference, cheque or receipt number.");
 
   let date = defaultDate;
   if (s(input.date)) {

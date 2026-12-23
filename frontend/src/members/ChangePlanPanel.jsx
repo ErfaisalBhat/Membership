@@ -116,7 +116,7 @@ export default function ChangePlanPanel({ member, config, onDone }) {
                   </select>
                 </Field>
                 {!waived && (
-                  <Field label="Reference" htmlFor="cp-ref" error={errors["payment.reference"]}>
+                  <Field label="Reference" htmlFor="cp-ref" required error={errors["payment.reference"]}>
                     <input id="cp-ref" className={inputClass(errors["payment.reference"])} value={form.reference} onChange={(e) => set("reference", e.target.value)} />
                   </Field>
                 )}

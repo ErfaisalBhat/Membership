@@ -121,7 +121,7 @@ function RecordPayment({ application, config, onDone }) {
           </select>
         </Field>
         {!waived && (
-          <Field label="Reference" htmlFor="o-ref" error={errors["payment.reference"]}>
+          <Field label="Reference" htmlFor="o-ref" required error={errors["payment.reference"]}>
             <input id="o-ref" className={inputClass(errors["payment.reference"])} value={form.reference} onChange={set("reference")} />
           </Field>
         )}

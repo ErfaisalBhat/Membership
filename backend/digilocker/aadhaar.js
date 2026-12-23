@@ -2,6 +2,8 @@
 // Only what the form needs is kept (the photo becomes the passport photograph):
 // the full Aadhaar number and the XML are never stored.
 
+const { personNameCase } = require("../shared/nameCase");
+
 const INDIAN_STATES = [
   "Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chandigarh", "Chhattisgarh",
   "Dadra and Nagar Haveli and Daman and Diu", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jammu and Kashmir",
@@ -210,8 +212,9 @@ function cleanStored(a = {}) {
   if (!line1 && line2) [line1, line2] = [line2, ""];
   return {
     ...a,
-    name: clean(a.name),
-    fatherName: clean(a.fatherName),
+    // Aadhaar often has names in full capitals: "PRIYA SHARMA" -> "Priya Sharma"
+    name: personNameCase(clean(a.name)),
+    fatherName: personNameCase(clean(a.fatherName)),
     address: {
       line1,
       line2,

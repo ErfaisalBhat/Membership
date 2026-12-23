@@ -264,7 +264,7 @@ export default function MemberFormPage() {
                   </select>
                 </Field>
                 {form.payment.mode !== WAIVED && (
-                  <Field label="Transaction / Receipt Reference" htmlFor="payment.reference" error={errors["payment.reference"]} hint="UTR, UPI reference, cheque or receipt number.">
+                  <Field label="Transaction / Receipt Reference" htmlFor="payment.reference" required error={errors["payment.reference"]} hint="UTR, UPI reference, cheque or receipt number.">
                     <input id="payment.reference" className={inputClass(errors["payment.reference"])} value={form.payment.reference} onChange={(e) => set("payment.reference", e.target.value)} />
                   </Field>
                 )}
