@@ -424,7 +424,7 @@ async function sendNewApplicationAdminEmail(application) {
     greeting: "Sir/Madam",
     blocks: [
       p("A new membership application has been submitted and is waiting for your review."),
-      table([...applicationRows(application, { withApplicant: true }), ["Email", application.email], ["Number", application.whatsapp]]),
+      table([...applicationRows(application, { withApplicant: true }), ["Email", application.email], ["Phone Number", application.whatsapp]]),
       button("Review the application", `${FRONTEND_URL}/admin/applications/${application._id}`),
     ],
   });

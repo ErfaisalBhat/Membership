@@ -16,6 +16,8 @@ const DOC_LABELS = {
   photo: "Passport size photograph",
   signature: "Signature",
   idProof: "Valid ID card",
+  registrationCertificate: "Registration certificate",
+  boardResolution: "Board resolution",
 };
 
 // Label / value rows in two aligned columns (stacked on phones). Empty values show "–".

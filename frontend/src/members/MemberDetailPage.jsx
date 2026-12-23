@@ -18,6 +18,8 @@ const DOC_LABELS = {
   photo: "Passport size photograph",
   signature: "Signature",
   idProof: "Valid ID card",
+  registrationCertificate: "Registration certificate",
+  boardResolution: "Board resolution",
 };
 
 // A row whose form opens on click, so rarely used forms don't make the page long.
@@ -238,7 +240,7 @@ export default function MemberDetailPage() {
             >
               <img src={photoUrl} alt={`Photo of ${member.name}`} className="h-full w-full object-cover" />
             </button>
-          ) : (
+          ) : isInstitution && !member.documents?.photo ? null : (
             <div className="flex h-32 w-26 shrink-0 items-center justify-center border border-slate-300 bg-slate-50 text-xs text-slate-400">No photo</div>
           )}
 

@@ -218,7 +218,7 @@ router.get("/application", requireJoin, async (req, res) => {
   });
 });
 
-// POST /api/join/application  (multipart: data=JSON, photo, signature, idProof)
+// POST /api/join/application  (multipart: data=JSON, photo, signature, idProof; Institutional: idProof, registrationCertificate, boardResolution)
 router.post("/application", joinWriteLimiter, requireJoin, memberUpload, async (req, res) => {
   const files = pickFiles(req.files);
   let input;

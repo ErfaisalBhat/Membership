@@ -4,7 +4,7 @@ import { ApiError, api, joinTokenStore } from "../api/client";
 import { joinableTypes, typeInfo, useConfig } from "../api/useConfig";
 import { formatDate, formatMoney } from "../shared/format";
 import { emptyPerson, setIn } from "../shared/formState";
-import PersonFields from "../members/PersonFields";
+import PersonFields, { filesFor } from "../members/PersonFields";
 import PlanCards from "../public/PlanCards";
 import Checkout from "../payments/Checkout";
 import CodeForm from "../ui/CodeForm";
@@ -493,7 +493,7 @@ export default function JoinPage() {
       "data",
       JSON.stringify({ ...form, membershipType: plan, affiliated: affiliated ? "Yes" : "No", acceptTerms, digilockerId: digi?.verificationId || "", panVerificationId: panInfo?.verificationId || "" })
     );
-    for (const [key, file] of Object.entries(files)) if (file) fd.append(key, file);
+    for (const [key, file] of filesFor(plan, files)) fd.append(key, file);
     try {
       const res = await api("/join/application", { method: "POST", form: fd, auth: "join" });
       setApplication(res.application);
@@ -867,7 +867,7 @@ export default function JoinPage() {
             onVerifyPan={config.panVerification?.enabled && !panDown ? verifyPan : null}
             panBusy={panBusy}
             panInfo={panInfo}
-            documentsNote="Your documents are stored privately and are only seen by the membership office. If you reload this page, choose the files again."
+            documentsNote="Your files are encrypted, and only the Membership Office can see them. If you reload or leave this page, please upload them again."
           />
 
           <section className="space-y-4 rounded-lg border border-slate-200 bg-white px-5 py-5 shadow-xs sm:px-6">
@@ -943,7 +943,7 @@ export default function JoinPage() {
               rows={[
                 ["Name", application.name],
                 ["Email", application.email],
-                ["Number", application.whatsapp],
+                ["Phone Number", application.whatsapp],
                 ["Membership type", application.typeLabel],
                 [
                   "Validity",

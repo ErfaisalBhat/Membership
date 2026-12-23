@@ -132,6 +132,11 @@ function signatureBlock(doc, x, lineY, labels) {
 function drawFront(doc, member, images) {
   const signatures = images;
   const institutional = member.membershipType === "INSTITUTIONAL";
+  // Institutions upload no photograph or signature: their card has no photo box or signature
+  // line. Those registered when both were still asked for keep them on the card.
+  const has = (key) => !!(member.documents && member.documents[key] && member.documents[key].filename);
+  const showPhoto = !institutional || has("photo");
+  const showSignature = !institutional || has("signature");
   const type = MEMBERSHIP_TYPES[member.membershipType];
 
   // Faint logo behind the details
@@ -154,7 +159,7 @@ function drawFront(doc, member, images) {
   const py = 72 * S;
   const pw = 50 * S;
   const ph = 62 * S;
-  if (!drawImage(doc, images.photo, px, py, pw, ph, { fill: true })) {
+  if (showPhoto && !drawImage(doc, images.photo, px, py, pw, ph, { fill: true })) {
     doc.rect(px, py, pw, ph).fill(PHOTO_BG);
     // Head-and-shoulders outline (the design's 48 x 50 icon drawn 40 x 42, at the bottom)
     const k = (40 / 48) * S;
@@ -165,10 +170,10 @@ function drawFront(doc, member, images) {
     doc.restore();
     line(doc, "PHOTO", px + pw / 2, py + 9 * S, { font: REGULAR, size: 5.5 * S, color: MUTED, align: "center", spacing: 0.4 });
   }
-  doc.rect(px, py, pw, ph).lineWidth(S).stroke(PHOTO_BORDER);
+  if (showPhoto) doc.rect(px, py, pw, ph).lineWidth(S).stroke(PHOTO_BORDER);
 
   // Plan badge and period
-  const cx = px + pw + 9 * S; // details column
+  const cx = showPhoto ? px + pw + 9 * S : L; // details column
   const badge = (type ? type.label : member.membershipType).toUpperCase();
   const bSize = 6.5 * S;
   const bSpacing = 0.08 * bSize;
@@ -210,7 +215,7 @@ function drawFront(doc, member, images) {
   if (signatures.member) {
     doc.image(signatures.member, L + 4 * S, sigLine - 19 * S, { fit: [76 * S, 18 * S], align: "center", valign: "bottom" });
   }
-  signatureBlock(doc, L, sigLine, [[institutional ? "Authorized Signature" : "Member's Signature", BOLD, 6.5 * S, TEXT]]);
+  if (showSignature) signatureBlock(doc, L, sigLine, [[institutional ? "Authorized Signature" : "Member's Signature", BOLD, 6.5 * S, TEXT]]);
 
   const rx = R - 84 * S;
   doc.image(signatures.secretary, rx + 10 * S, sigLine - 19 * S, { fit: [64 * S, 18 * S], align: "center", valign: "bottom" });

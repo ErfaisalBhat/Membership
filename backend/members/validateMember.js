@@ -207,13 +207,25 @@ function validateMember(input, { files = {}, existing = null, mode = "admin", aa
   validateAffiliation(input, errors, data);
 
   // Documents
-  data.idProofType = aadhaarVerified ? "Aadhaar" : s(input.idProofType);
-  if (!ID_PROOF_TYPES.includes(data.idProofType)) errors.idProofType = "Select the type of ID card.";
+  if (isInstitution) {
+    // Not asked from institutions; ones registered when it was keep what they chose.
+    data.idProofType = (existing && existing.idProofType) || "";
+  } else {
+    data.idProofType = aadhaarVerified ? "Aadhaar" : s(input.idProofType);
+    if (!ID_PROOF_TYPES.includes(data.idProofType)) errors.idProofType = "Select the type of ID card.";
+  }
 
-  const needed = ["photo", "signature", ...(aadhaarVerified ? [] : ["idProof"])];
+  // Institutions upload no photograph or signature.
+  const needed = [...(isInstitution ? [] : ["photo", "signature"]), ...(aadhaarVerified ? [] : ["idProof"])];
   for (const key of needed) {
     const hasExisting = existing && existing.documents && existing.documents[key] && existing.documents[key].filename;
     if (!files[key] && !hasExisting) errors[`documents.${key}`] = "This document is required.";
+  }
+  // Institutions registered before these were asked for can still be edited without them.
+  if (isInstitution && isNew) {
+    for (const key of ["registrationCertificate", "boardResolution"]) {
+      if (!files[key]) errors[`documents.${key}`] = "This document is required.";
+    }
   }
 
   // Every new member is listed in the public members directory (name, ID, type, status and

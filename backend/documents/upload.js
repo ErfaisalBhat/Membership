@@ -28,6 +28,9 @@ const DOCUMENT_FIELDS = {
   photo: { label: "Passport size photograph", types: IMAGE },
   signature: { label: "Signature", types: IMAGE },
   idProof: { label: "Valid ID card", types: IMAGE_OR_PDF },
+  // Institutional only
+  registrationCertificate: { label: "Registration certificate", types: IMAGE_OR_PDF },
+  boardResolution: { label: "Board resolution", types: IMAGE_OR_PDF },
 };
 
 // A document kind from a request (URL or upload field): own keys only, never inherited ones
@@ -46,7 +49,7 @@ class UploadError extends Error {
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_FILE_MB * 1024 * 1024, files: 3, fields: 5 },
+  limits: { fileSize: MAX_FILE_MB * 1024 * 1024, files: Object.keys(DOCUMENT_FIELDS).length, fields: 5 },
   fileFilter: (req, file, cb) => {
     if (!isDocumentField(file.fieldname)) return cb(new UploadError("Unexpected file field."));
     const field = DOCUMENT_FIELDS[file.fieldname];

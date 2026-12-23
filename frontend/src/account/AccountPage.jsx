@@ -384,13 +384,16 @@ function Dashboard() {
       <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
         <div className="h-1 bg-brand-700" aria-hidden="true" />
         <div className="flex flex-col gap-6 p-6 sm:p-7 md:flex-row md:items-center">
-          <div className="h-32 w-26 shrink-0 overflow-hidden rounded-md border border-slate-200 bg-slate-100">
-            {photoUrl ? (
-              <img src={photoUrl} alt={`Photo of ${member.name}`} className="h-full w-full object-cover" />
-            ) : (
-              <div className="flex h-full items-center justify-center text-xs text-slate-400">No photo</div>
-            )}
-          </div>
+          {/* Institutions have no photograph. */}
+          {(!isInstitution || member.documents?.photo) && (
+            <div className="h-32 w-26 shrink-0 overflow-hidden rounded-md border border-slate-200 bg-slate-100">
+              {photoUrl ? (
+                <img src={photoUrl} alt={`Photo of ${member.name}`} className="h-full w-full object-cover" />
+              ) : (
+                <div className="flex h-full items-center justify-center text-xs text-slate-400">No photo</div>
+              )}
+            </div>
+          )}
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-3">
@@ -509,7 +512,7 @@ function Dashboard() {
             <Details
               rows={[
                 ["Email", member.email],
-                ["Number", member.whatsapp],
+                ["Phone Number", member.whatsapp],
                 ...(isInstitution
                   ? [["Authorized contact person", member.contactPerson], ...(member.pan?.number ? [["PAN", member.pan.number]] : [])]
                   : [["Date of birth", formatDate(member.dob)]]),

@@ -47,7 +47,9 @@ const personFields = {
   documents: {
     photo: fileSchema,
     signature: fileSchema,
-    idProof: fileSchema,
+    idProof: fileSchema, // Institutional: the authorized person's ID card
+    registrationCertificate: fileSchema, // Institutional only
+    boardResolution: fileSchema, // Institutional only
   },
 
   showInPublicList: { type: Boolean, default: false },

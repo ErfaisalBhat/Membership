@@ -8,7 +8,7 @@ import { digitsOnly } from "../shared/inputRules";
 import { WAIVED, withMode } from "../shared/payment";
 import DateInput from "../ui/DateInput";
 import { Alert, Field, PageHeader, Section, Spinner, buttonClass, inputClass } from "../ui/form";
-import PersonFields from "./PersonFields";
+import PersonFields, { filesFor } from "./PersonFields";
 
 const emptyForm = () => ({
   ...emptyPerson(),
@@ -38,6 +38,7 @@ function fromMember(m) {
     affiliation: { ...f.affiliation, ...m.affiliation },
     idProofType: m.idProofType || "",
     aadhaarVerified: !!m.aadhaar?.verified, // joined through DigiLocker: no ID proof upload
+    institutionDocsOptional: true, // editing: the server asks for these only from new institutions
     showInPublicList: !!m.showInPublicList,
     remarks: m.remarks || "",
   };
@@ -123,7 +124,7 @@ export default function MemberFormPage() {
     const data = { ...form, affiliated: form.affiliated === "Yes" ? "Yes" : "No" };
     const fd = new FormData();
     fd.append("data", JSON.stringify(data));
-    for (const [key, file] of Object.entries(files)) if (file) fd.append(key, file);
+    for (const [key, file] of filesFor(type, files)) fd.append(key, file);
 
     try {
       const res = await api(isEdit ? `/members/${id}` : "/members", { method: isEdit ? "PUT" : "POST", form: fd });

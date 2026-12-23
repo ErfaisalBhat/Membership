@@ -16,10 +16,38 @@ import { Field, Section, buttonClass, inputClass } from "../ui/form";
 // basic credentials, current address, institution of affiliation, document uploads.
 // Used by the admin add/edit form and the public join form.
 
+// The Society's format for the board resolution (Google Drive, open to anyone with the link).
+const BOARD_RESOLUTION_FORMAT = "https://drive.google.com/file/d/1XNL33sAIdyE3qv0jCHsExJ9Lxcw1F3B7/view?usp=sharing";
+
 const DOCS = {
   photo: { label: "Passport Size Photograph", accept: "image/jpeg,image/png", hint: "JPG or PNG, up to 5 MB. Printed on the ID card." },
   signature: { label: "Signature", accept: "image/jpeg,image/png", hint: "JPG or PNG, up to 5 MB. Printed on the ID card." },
   idProof: { label: "Valid ID Card", accept: "image/jpeg,image/png,application/pdf", hint: "JPG, PNG or PDF, up to 5 MB." },
+  // Institutional only
+  registrationCertificate: { label: "Registration Certificate of the Entity", accept: "image/jpeg,image/png,application/pdf", hint: "JPG, PNG or PDF, up to 5 MB." },
+  boardResolution: {
+    label: (
+      <>
+        Board Resolution on Letter Head (
+        <a href={BOARD_RESOLUTION_FORMAT} target="_blank" rel="noopener noreferrer" className="text-brand-700 underline">
+          Click Here for Format
+        </a>
+        )
+      </>
+    ),
+    accept: "image/jpeg,image/png,application/pdf",
+    hint: "JPG, PNG or PDF, up to 5 MB.",
+  },
+};
+const INSTITUTION_DOCS = ["registrationCertificate", "boardResolution"];
+
+const PERSON_DOCS = ["photo", "signature"]; // not asked from institutions
+
+// The chosen files to send for a plan: files picked before switching between the Institutional
+// plan and a person's plan are left out when the new plan does not ask for them.
+export const filesFor = (type, files) => {
+  const notAsked = type === "INSTITUTIONAL" ? PERSON_DOCS : INSTITUTION_DOCS;
+  return Object.entries(files).filter(([key, file]) => file && !notAsked.includes(key));
 };
 
 export default function PersonFields({
@@ -97,7 +125,7 @@ export default function PersonFields({
     </Field>
   );
 
-  const fileField = (key) => {
+  const fileField = (key, { label, required = true } = {}) => {
     const doc = DOCS[key];
     const existing = existingDocs[key];
     const errKey = `documents.${key}`;
@@ -111,9 +139,9 @@ export default function PersonFields({
     return (
       <Field
         key={key}
-        label={doc.label}
+        label={label || doc.label}
         htmlFor={errKey}
-        required={!existing}
+        required={required && !existing}
         error={errors[errKey]}
         hint={existing && !files[key] ? `Uploaded: ${existing.originalName}. Choose a file only to replace it.` : doc.hint}
       >
@@ -145,7 +173,7 @@ export default function PersonFields({
         ) : (
           text("email", "Email", { type: "email" })
         )}
-        {text("whatsapp", "Number", { type: "tel", digits: 10, placeholder: "10-digit mobile number", hint: "Numbers only, 10 digits, without +91 or 0." })}
+        {text("whatsapp", "Phone Number", { type: "tel", digits: 10, placeholder: "10-digit mobile number", hint: "Numbers only, 10 digits, without +91 or 0." })}
         {isInstitution && (
           <Field
             label="PAN of the Institution"
@@ -231,19 +259,20 @@ export default function PersonFields({
         )}
       </Section>
 
-      <Section title="Document Uploads" description={documentsNote}>
-        {fileField("photo")}
-        {fileField("signature")}
+      <Section title="Document Upload" description={documentsNote}>
+        {!isInstitution && PERSON_DOCS.map((key) => fileField(key))}
         {viaAadhaar ? (
           <p className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800 sm:col-span-2">
             ID proof: not needed, your Aadhaar is verified.
           </p>
         ) : (
           <>
-            {select("idProofType", "Type of ID Card", config.idProofTypes)}
-            {fileField("idProof")}
+            {!isInstitution && select("idProofType", "Type of ID Card", config.idProofTypes)}
+            {fileField("idProof", isInstitution ? { label: "Valid ID Card of the Authorized Person" } : {})}
           </>
         )}
+        {/* Institutions registered before these were asked for can be saved without them. */}
+        {isInstitution && INSTITUTION_DOCS.map((key) => fileField(key, { required: !form.institutionDocsOptional }))}
       </Section>
     </>
   );
