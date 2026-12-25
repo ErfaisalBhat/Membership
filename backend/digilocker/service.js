@@ -75,7 +75,8 @@ async function start(email, membershipType, { rekyc = false } = {}) {
     const { url } = await provider.createUrl({
       verificationId,
       redirectUrl,
-      purpose: rekyc ? "Membership re-KYC" : "Membership application",
+      // Cashfree allows only letters, numbers, spaces and underscores here (no hyphen), under 50 characters.
+      purpose: rekyc ? "Membership KYC renewal" : "Membership application",
       companyName: ORG_NAME, // shown on DigiLocker's consent screen ("share with …")
     });
     return { url };
@@ -85,7 +86,8 @@ async function start(email, membershipType, { rekyc = false } = {}) {
     record.failureDetail = String(err.message).slice(0, 300);
     await record.save();
     console.error(`[DIGILOCKER] start failed for ${verificationId}:`, err.message);
-    if (record.failureKind === "UNAVAILABLE") health.markDown(err.message);
+    // Only a failed join marks DigiLocker down: a re-KYC problem must not send new applicants to the manual form.
+    if (record.failureKind === "UNAVAILABLE" && !rekyc) health.markDown(err.message);
     throw err instanceof DigilockerError ? err : new DigilockerError("UNAVAILABLE", err.message);
   }
 }
@@ -121,7 +123,7 @@ async function complete(email, verificationId, { rekyc = false } = {}) {
     record.failureDetail = String(err.message).slice(0, 300);
     await record.save();
     console.error(`[DIGILOCKER] complete failed for ${record.verificationId} (${kind}):`, err.message);
-    if (kind === "UNAVAILABLE") health.markDown(err.message);
+    if (kind === "UNAVAILABLE" && !rekyc) health.markDown(err.message);
     return { verified: false, kind, message: MESSAGES[kind] || MESSAGES.UNAVAILABLE };
   }
 }
