@@ -263,8 +263,18 @@ export default function MemberDetailPage() {
             )}
             {member.rekyc?.required && (
               <p className="mt-2 text-sm text-amber-800">
-                <span className="font-semibold">Re-KYC due since {formatDate(member.rekyc.dueOn)}:</span> the member can only log in to verify
-                through DigiLocker, and the ID card does not verify until then.
+                <span className="font-semibold">
+                  {member.rekyc.pending ? "Imported, re-KYC pending:" : `Re-KYC due since ${formatDate(member.rekyc.dueOn)}:`}
+                </span>{" "}
+                the member can only log in to verify through DigiLocker, and the ID card does not verify until then.
+              </p>
+            )}
+            {member.rekyc?.pending && member.kycMismatch?.at && (
+              <p className="mt-2 text-sm text-red-700">
+                <span className="font-semibold">Name did not match:</span> on {formatDate(member.kycMismatch.at)} they tried with the Aadhaar of{" "}
+                {member.kycMismatch.nameOnAadhaar}
+                {member.kycMismatch.last4 ? ` (ending ${member.kycMismatch.last4})` : ""}. If this is the same person, correct the name in the
+                import file and run it again.
               </p>
             )}
 
@@ -274,7 +284,7 @@ export default function MemberDetailPage() {
               </Fact>
               <Fact label="Member since">{formatDate(member.joinDate)}</Fact>
               <Fact label="Valid till">{validity}</Fact>
-              {member.rekyc && <Fact label="Next re-KYC">{formatDate(member.rekyc.dueOn)}</Fact>}
+              {member.rekyc && <Fact label="Next re-KYC">{member.rekyc.pending ? "Pending" : formatDate(member.rekyc.dueOn)}</Fact>}
             </dl>
           </div>
 

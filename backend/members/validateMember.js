@@ -264,5 +264,6 @@ module.exports = {
   validatePayment,
   validateSelfUpdate,
   normalizeEmail,
+  normalizeMobile,
   isValidEmail,
 };

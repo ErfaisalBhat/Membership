@@ -6,8 +6,10 @@ const PaymentOrder = require("../payments/PaymentOrder");
 const { normalizeEmail, isValidEmail, validateSelfUpdate } = require("../members/validateMember");
 const { serializeOwnMember, effectiveStatus, typeLabel } = require("../members/serialize");
 const { renewalInfo } = require("../members/renewal");
-const { rekycRequired } = require("../members/rekyc");
+const { rekycRequired, signatureNeeded } = require("../members/rekyc");
 const { applyRekyc } = require("../members/rekycUpdate");
+const { samePerson } = require("../members/sameName");
+const { isoDate } = require("../shared/dates");
 const digilocker = require("../digilocker/service");
 const { MESSAGES: DIGILOCKER_MESSAGES } = require("../digilocker/errors");
 const { createCode, checkCode, CODE_MINUTES } = require("../auth/otp");
@@ -23,10 +25,10 @@ async function blocked(res, email) {
   if (noAccess) return res.status(403).json({ message: ACCESS_DISABLED_MESSAGE(noAccess), code: "ACCESS_DISABLED" });
   return res.status(403).json({ message: DEBARRED_MESSAGE, code: "DEBARRED" });
 }
-const { sendCodeEmail, trySend } = require("../mail/mailer");
+const { sendCodeEmail, sendCardEmail, trySend } = require("../mail/mailer");
 const { generateIdCard } = require("../idcard/idCard");
 const { generateReceipt } = require("../idcard/receipt");
-const { sendStoredFile } = require("../documents/upload");
+const { memberUpload, pickFiles, checkFileContents, saveUploads, toStoredFile, sendStoredFile } = require("../documents/upload");
 const { paymentsProblem } = require("../payments/provider");
 const { startCheckout, confirmFromBrowser, publicOrder } = require("../payments/service");
 
@@ -107,8 +109,15 @@ router.use(requireMember);
 const REKYC_OPEN = [/^\/logout$/, /^\/switch$/, /^\/rekyc\//, /^\/orders\/[^/]+\/confirm$/];
 router.use((req, res, next) => {
   const open = req.path === "/me" ? req.method === "GET" : REKYC_OPEN.some((rx) => rx.test(req.path));
-  if (open || !rekycRequired(req.member)) return next();
-  res.status(403).json({ code: "REKYC_REQUIRED", message: "Please verify your identity through DigiLocker to continue." });
+  if (open) return next();
+  if (rekycRequired(req.member)) {
+    return res.status(403).json({ code: "REKYC_REQUIRED", message: "Please verify your identity through DigiLocker to continue." });
+  }
+  // Imported members, after DigiLocker: their signature is the last step before the account opens.
+  if (req.path !== "/signature" && signatureNeeded(req.member)) {
+    return res.status(403).json({ code: "SIGNATURE_REQUIRED", message: "Please upload your signature to continue." });
+  }
+  next();
 });
 
 const rekycLimiter = rateLimit({
@@ -159,11 +168,50 @@ router.post("/rekyc/complete", rekycLimiter, async (req, res) => {
     }
   }
 
+  // An imported member has no earlier Aadhaar here, so the name must be the one in the Society's
+  // records. If it is really them (e.g. the old list is misspelt), the office corrects the name
+  // in the file and runs members/importLife.js again; the attempt is shown on the member's page.
+  if (member.kycPending) {
+    const onRecord = { name: member.name, dob: isoDate(member.dob) };
+    const onAadhaar = { name: aadhaar.name, dob: (aadhaar.record.aadhaar && aadhaar.record.aadhaar.dob) || "" };
+    if (!samePerson(onRecord, onAadhaar)) {
+      member.kycMismatch = { at: new Date(), nameOnAadhaar: aadhaar.name, last4: aadhaar.last4 };
+      await member.save();
+      console.warn(`[REKYC] ${member.membershipId}: the Aadhaar name does not match the imported name.`);
+      return res.status(409).json({
+        code: "REKYC_NAME_MISMATCH",
+        message: "The name on this Aadhaar does not match the name in our membership records. Please verify with your own Aadhaar, or contact the membership office.",
+      });
+    }
+  }
+
   // The member's details and photograph become what Aadhaar has now.
   const previous = await applyRekyc(member, aadhaar.record);
   member.kycChecks.push({ at: new Date(), method: "DigiLocker", nameOnAadhaar: aadhaar.name, last4: aadhaar.last4, verificationId, previous });
+  if (member.kycPending) {
+    member.kycPending = false;
+    member.kycMismatch = { at: null, nameOnAadhaar: "", last4: "" };
+  }
   await member.save();
   console.log(`[REKYC] ${member.membershipId}: re-KYC done through DigiLocker (Aadhaar ending ${aadhaar.last4 || "?"}).`);
+  res.json(await accountResponse(member));
+});
+
+// POST /api/account/signature (multipart: signature) — an imported member's signature, asked for
+// once after their DigiLocker check. The ID card is now complete, so this is when it is emailed:
+// the first email they get apart from login codes.
+router.post("/signature", rekycLimiter, memberUpload, async (req, res) => {
+  const member = req.member;
+  if (!signatureNeeded(member)) return res.json(await accountResponse(member)); // already uploaded
+  const { signature } = pickFiles(req.files);
+  if (!signature) return res.status(400).json({ message: "Choose an image of your signature." });
+  const files = { signature };
+  const errors = await checkFileContents(files);
+  if (Object.keys(errors).length) return res.status(400).json({ message: Object.values(errors).join(" ") });
+  await saveUploads(files, { label: `${member.membershipId} ${member.name}` });
+  member.set("documents.signature", toStoredFile(signature));
+  await member.save();
+  await trySend(() => sendCardEmail(member, "resend"));
   res.json(await accountResponse(member));
 });
 

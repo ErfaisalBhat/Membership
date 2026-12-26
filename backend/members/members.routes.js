@@ -61,6 +61,9 @@ function validationFailed(res, errors) {
 
 const ID_TAKEN = "This membership ID is already used, or was used before by a plan that was changed.";
 
+// Imported Life members (members/importLife.js) are sent nothing until they have verified.
+const KYC_PENDING = "This imported member has not done re-KYC yet. No email is sent and the plan cannot be changed until they verify through DigiLocker.";
+
 // One person (email) = one member = one plan = one membership ID.
 const EMAIL_TAKEN = "Another member already uses this email address.";
 async function memberWithEmail(email, exceptId = null) {
@@ -316,6 +319,7 @@ router.post("/:id/change-plan", async (req, res) => {
   if (member.status === "INACTIVE") {
     return res.status(400).json({ message: "This member is debarred. Reinstate them before changing the plan." });
   }
+  if (member.kycPending) return res.status(400).json({ message: KYC_PENDING });
 
   const body = req.body || {};
   const newType = String(body.membershipType || "");
@@ -446,6 +450,7 @@ router.get("/:id/receipts/:paymentId.pdf", async (req, res) => {
 router.post("/:id/send-card", async (req, res) => {
   const member = await loadMember(req, res);
   if (!member) return;
+  if (member.kycPending) return res.status(400).json({ message: KYC_PENDING });
   const email = await trySend(() => sendCardEmail(member, "resend"));
   if (!email.sent) return res.status(502).json({ message: `Email could not be sent: ${email.error}`, email });
   res.json({ message: "ID card emailed.", email });

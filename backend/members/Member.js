@@ -43,6 +43,8 @@ const memberSchema = new mongoose.Schema(
     // changed on this record (POST /api/members/:id/change-plan); the old one goes to planHistory.
     // (People registered earlier may still have one record per plan.)
     email: { ...personFields.email, index: true },
+    // The Society's old records do not always have a mobile number (members/importLife.js).
+    whatsapp: { ...personFields.whatsapp, required() { return this.source !== "IMPORT"; } },
 
     // Never used by another member, nor an ID retired by a plan change (members.routes.js idProblem).
     membershipId: { type: String, required: true, index: true },
@@ -55,8 +57,9 @@ const memberSchema = new mongoose.Schema(
     // the ID card or have the card verified. Not a debarment: the status is unchanged.
     accessDisabled: { type: Boolean, default: false, index: true },
 
-    // ADMIN = registered by the admin; ONLINE = joined and paid on the website.
-    source: { type: String, enum: ["ADMIN", "ONLINE"], default: "ADMIN" },
+    // ADMIN = registered by the admin; ONLINE = joined and paid on the website;
+    // IMPORT = an earlier Life member brought in from the Society's records (members/importLife.js).
+    source: { type: String, enum: ["ADMIN", "ONLINE", "IMPORT"], default: "ADMIN" },
 
     joinDate: { type: Date, required: true },
     expiryDate: { type: Date, default: null, index: true }, // null = never expires
@@ -85,6 +88,16 @@ const memberSchema = new mongoose.Schema(
         ),
       ],
       default: [],
+    },
+    // Imported and not verified yet: re-KYC is due now, whatever the joining date. Until it is
+    // done the member gets no email except the login code.
+    kycPending: { type: Boolean, default: false, index: true },
+    // An imported member's last DigiLocker attempt whose Aadhaar name was not the name in the
+    // Society's records. Shown to the admin only.
+    kycMismatch: {
+      at: { type: Date, default: null },
+      nameOnAadhaar: { type: String, default: "" },
+      last4: { type: String, default: "" },
     },
 
     // The Secretary's signature on this member's ID card: the one current when they were

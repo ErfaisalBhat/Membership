@@ -69,7 +69,7 @@ router.get("/members", async (req, res) => {
   const [items, total] = await Promise.all([
     Member.find(filter)
       // The plan start, Aadhaar and KYC dates are only for working out "Re-KYC due"; they are not sent.
-      .select("name membershipId membershipType status joinDate expiryDate planStartDate aadhaar.verified aadhaar.verifiedAt kycChecks.at")
+      .select("name membershipId membershipType status joinDate expiryDate planStartDate aadhaar.verified aadhaar.verifiedAt kycChecks.at kycPending")
       .sort({ membershipId: 1 })
       .skip(skip)
       .limit(limit)
@@ -130,7 +130,7 @@ router.get("/verify/:token", async (req, res) => {
 router.get("/verify/:token/photo", async (req, res) => {
   if (!validToken(req.params.token)) return res.status(404).end();
   const m = await Member.findOne({ verifyToken: req.params.token })
-    .select("documents.photo membershipType accessDisabled joinDate planStartDate aadhaar.verified aadhaar.verifiedAt kycChecks.at")
+    .select("documents.photo membershipType accessDisabled joinDate planStartDate aadhaar.verified aadhaar.verifiedAt kycChecks.at kycPending")
     .lean();
   if (!m || accessBlocked(m) || rekycRequired(m)) return res.status(404).end();
   const photo = m.documents && m.documents.photo;

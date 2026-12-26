@@ -7,7 +7,7 @@ import Checkout from "../payments/Checkout";
 import CodeForm from "../ui/CodeForm";
 import StatusBadge from "../ui/StatusBadge";
 import Icon from "../ui/icons";
-import { Alert, Card, Details, Spinner, buttonClass } from "../ui/form";
+import { Alert, Card, Details, Field, Spinner, buttonClass } from "../ui/form";
 import { loginNotice, useMemberAuth } from "./MemberAuthContext";
 
 const LOGIN_SERVICES = [
@@ -605,12 +605,77 @@ function RekycView() {
   );
 }
 
+// Life members brought in from the Society's earlier records, right after DigiLocker: their
+// signature, which Aadhaar does not have. The ID card is emailed once it is uploaded.
+function SignatureView() {
+  const { setAccount, logout } = useMemberAuth();
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!file) return setPreview("");
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const form = new FormData();
+      form.append("signature", file);
+      const data = await api("/account/signature", { method: "POST", form, auth: "member" });
+      setAccount((a) => ({ ...a, ...data }));
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-md px-4 py-14 sm:px-6">
+      <Card title="Upload your signature">
+        <form onSubmit={save} className="space-y-4">
+          {error && <Alert>{error}</Alert>}
+          <Field label="Signature" htmlFor="signature" required hint="JPG or PNG, up to 5 MB. Printed on the ID card.">
+            <input
+              id="signature"
+              type="file"
+              accept="image/jpeg,image/png"
+              onChange={(e) => setFile(e.target.files[0] || null)}
+              className="block w-full rounded-md border border-slate-300 bg-white text-sm text-slate-700 file:mr-3 file:border-0 file:border-r file:border-slate-200 file:bg-slate-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-brand-700 hover:file:bg-brand-50"
+            />
+          </Field>
+          {preview && (
+            <div className="flex h-24 items-center justify-center rounded-md border border-slate-200 bg-white p-3">
+              <img src={preview} alt="Your signature" className="max-h-full max-w-full object-contain" />
+            </div>
+          )}
+          <button type="submit" className={`${buttonClass.primary} w-full`} disabled={busy || !file}>
+            {busy ? "Please wait…" : "Save and get my ID card"}
+          </button>
+        </form>
+      </Card>
+      <p className="mt-6 text-center text-sm">
+        <button type="button" className="text-slate-500 hover:text-slate-800" onClick={logout}>
+          Log Out
+        </button>
+      </p>
+    </div>
+  );
+}
+
 export default function AccountPage() {
   const { status, account, choosingPlan } = useMemberAuth();
   if (status === "checking") return <Spinner label="Checking your session…" />;
   if (status !== "in") return <LoginView />;
   if (choosingPlan && account?.plans?.length > 1) return <PlanChooser />;
   if (account?.rekyc?.required) return <RekycView key={account.member._id} />;
+  if (account?.member?.signatureNeeded) return <SignatureView key={account.member._id} />;
   // key: switching plans starts the page afresh (photo, renewal box).
   return <Dashboard key={account.member._id} />;
 }
