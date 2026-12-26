@@ -77,6 +77,9 @@ const memberSchema = new mongoose.Schema(
             last4: { type: String, default: "" },
             verificationId: { type: String, default: "" },
             note: { type: String, default: "" },
+            // The member's details this re-KYC replaced (members/rekycUpdate.js). Only kept in
+            // the database, never sent to the browser.
+            previous: { type: Object },
           },
           { _id: true }
         ),

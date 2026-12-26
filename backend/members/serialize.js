@@ -32,6 +32,7 @@ function serializeMember(member) {
   o.status = effectiveStatus(o);
   o.typeLabel = typeLabel(o.membershipType);
   o.accessDisabled = !!o.accessDisabled;
+  o.kycChecks = (o.kycChecks || []).map(({ previous, ...c }) => c);
   o.rekyc = rekycInfo(o); // null for plans without re-KYC
   return o;
 }
@@ -87,6 +88,7 @@ function serializePublicRow(m) {
     typeLabel: typeLabel(m.membershipType),
     status: effectiveStatus(m),
     joinDate: m.joinDate,
+    rekycDue: rekycRequired(m),
   };
 }
 

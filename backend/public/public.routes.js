@@ -68,7 +68,8 @@ router.get("/members", async (req, res) => {
   const { page, limit, skip } = pagination(req.query, 50);
   const [items, total] = await Promise.all([
     Member.find(filter)
-      .select("name membershipId membershipType status joinDate expiryDate")
+      // The plan start, Aadhaar and KYC dates are only for working out "Re-KYC due"; they are not sent.
+      .select("name membershipId membershipType status joinDate expiryDate planStartDate aadhaar.verified aadhaar.verifiedAt kycChecks.at")
       .sort({ membershipId: 1 })
       .skip(skip)
       .limit(limit)

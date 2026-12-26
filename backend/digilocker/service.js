@@ -145,13 +145,13 @@ async function latestVerified(email) {
   return v ? publicResult(v) : null;
 }
 
-// Re-KYC: the verified Aadhaar details of this member's DigiLocker attempt (name and last 4
-// digits only), or null.
+// Re-KYC: the verified record of this member's DigiLocker attempt, or null. name and last4 are
+// for the re-KYC history; members/rekycUpdate.js puts the rest of `record` on the member.
 async function rekycResult(email, verificationId) {
-  const v = await DigilockerVerification.findOne({ verificationId: String(verificationId || ""), email, purpose: "REKYC", status: "VERIFIED" }).lean();
-  if (!v) return null;
-  const a = cleanStored(v.aadhaar || {});
-  return { verificationId: v.verificationId, verifiedAt: v.verifiedAt, name: a.name || "", last4: a.last4 || "" };
+  const record = await DigilockerVerification.findOne({ verificationId: String(verificationId || ""), email, purpose: "REKYC", status: "VERIFIED" });
+  if (!record) return null;
+  const a = cleanStored(record.aadhaar ? record.aadhaar.toObject ? record.aadhaar.toObject() : record.aadhaar : {});
+  return { record, name: a.name || "", last4: a.last4 || "" };
 }
 
 module.exports = { start, complete, findVerified, latestVerified, applyVerified, photoFile, rekycResult };

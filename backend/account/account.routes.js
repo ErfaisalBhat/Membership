@@ -6,7 +6,8 @@ const PaymentOrder = require("../payments/PaymentOrder");
 const { normalizeEmail, isValidEmail, validateSelfUpdate } = require("../members/validateMember");
 const { serializeOwnMember, effectiveStatus, typeLabel } = require("../members/serialize");
 const { renewalInfo } = require("../members/renewal");
-const { rekycInfo, rekycRequired } = require("../members/rekyc");
+const { rekycRequired } = require("../members/rekyc");
+const { applyRekyc } = require("../members/rekycUpdate");
 const digilocker = require("../digilocker/service");
 const { MESSAGES: DIGILOCKER_MESSAGES } = require("../digilocker/errors");
 const { createCode, checkCode, CODE_MINUTES } = require("../auth/otp");
@@ -56,10 +57,11 @@ async function plansOf(email) {
 }
 
 async function accountResponse(member) {
+  const own = serializeOwnMember(member);
   return {
-    member: serializeOwnMember(member),
+    member: own,
     renewal: renewalInfo(member),
-    rekyc: rekycInfo(member), // null for plans without re-KYC
+    rekyc: own.rekyc, // null for plans without re-KYC
 
     onlinePayments: !paymentsProblem(),
     plans: await plansOf(member.email),
@@ -130,7 +132,8 @@ router.post("/rekyc/start", rekycLimiter, async (req, res) => {
 });
 
 // POST /api/account/rekyc/complete { verificationId } — back from DigiLocker. On success the
-// re-KYC is recorded and access opens again; returns the account like GET /me.
+// member's details are updated from Aadhaar, the re-KYC is recorded and access opens again;
+// returns the account like GET /me.
 router.post("/rekyc/complete", rekycLimiter, async (req, res) => {
   const verificationId = String((req.body && req.body.verificationId) || "");
   const member = req.member;
@@ -156,7 +159,9 @@ router.post("/rekyc/complete", rekycLimiter, async (req, res) => {
     }
   }
 
-  member.kycChecks.push({ at: new Date(), method: "DigiLocker", nameOnAadhaar: aadhaar.name, last4: aadhaar.last4, verificationId });
+  // The member's details and photograph become what Aadhaar has now.
+  const previous = await applyRekyc(member, aadhaar.record);
+  member.kycChecks.push({ at: new Date(), method: "DigiLocker", nameOnAadhaar: aadhaar.name, last4: aadhaar.last4, verificationId, previous });
   await member.save();
   console.log(`[REKYC] ${member.membershipId}: re-KYC done through DigiLocker (Aadhaar ending ${aadhaar.last4 || "?"}).`);
   res.json(await accountResponse(member));

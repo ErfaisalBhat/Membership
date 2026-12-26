@@ -106,6 +106,7 @@ export default function PublicMembersPage() {
                     <td className="whitespace-nowrap px-4 py-3">{m.typeLabel}</td>
                     <td className="px-4 py-3">
                       <StatusBadge status={m.status} />
+                      {m.rekycDue && <div className="mt-0.5 text-xs font-medium text-amber-700">Re-KYC due</div>}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 tabular-nums">{formatDate(m.joinDate)}</td>
                   </tr>
