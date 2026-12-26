@@ -86,12 +86,16 @@ function adminMemberFilter(query) {
   return filter;
 }
 
+// The list and its CSV are in order of membership ID, like the public directory: LM0001 first.
+// Numbers are compared as numbers, so LM10000 comes after LM9999.
+const inIdOrder = (find) => find.sort({ membershipId: 1, _id: 1 }).collation({ locale: "en", numericOrdering: true });
+
 // GET /api/members?search=&type=&status=&expiring=30&access=disabled&page=&limit=
 router.get("/", async (req, res) => {
   const filter = adminMemberFilter(req.query);
   const { page, limit, skip } = pagination(req.query);
   const [items, total] = await Promise.all([
-    Member.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    inIdOrder(Member.find(filter)).skip(skip).limit(limit).lean(),
     Member.countDocuments(filter),
   ]);
   res.json({ items: items.map(serializeRow), total, page, pages: Math.max(1, Math.ceil(total / limit)) });
@@ -100,7 +104,7 @@ router.get("/", async (req, res) => {
 // GET /api/members/export.csv?search=&type=&status=&expiring=30&access=disabled
 // Every member matching the list's filters, with the same columns as the Members list.
 router.get("/export.csv", async (req, res) => {
-  const members = await Member.find(adminMemberFilter(req.query)).sort({ createdAt: -1 }).lean();
+  const members = await inIdOrder(Member.find(adminMemberFilter(req.query))).lean();
   const STATUS = { ACTIVE: "Active", EXPIRED: "Expired", INACTIVE: "Debarred" };
   const header = ["Name", "Membership ID", "Type", "Status", "Joined", "Valid Till"];
   const rows = members.map((m) => [
