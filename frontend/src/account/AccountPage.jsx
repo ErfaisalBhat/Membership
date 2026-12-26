@@ -517,6 +517,7 @@ function Dashboard() {
                   ? [["Authorized contact person", member.contactPerson], ...(member.pan?.number ? [["PAN", member.pan.number]] : [])]
                   : [
                       ["Father's / Husband's name", member.fatherName],
+                      ["Mother's name", member.motherName],
                       ["Date of birth", formatDate(member.dob)],
                     ]),
                 ["Address", [a.line1, a.line2, a.city, a.state && `${a.state} – ${a.pincode}`].filter(Boolean).join(", ")],
