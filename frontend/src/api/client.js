@@ -1,3 +1,5 @@
+import { showLoading } from "./loadingTab";
+
 // All calls to the backend go through here.
 // In development Vite forwards /api to the backend; in production the backend serves this app.
 const BASE = (import.meta.env.VITE_API_BASE || "").replace(/\/+$/, "");
@@ -124,10 +126,11 @@ export function downloadBlob(blob, filename) {
 }
 
 // Opens a protected file (PDF, image) in a new tab. The tab is opened first,
-// synchronously, so pop-up blockers allow it.
+// synchronously, so pop-up blockers allow it, and shows a loading bar until the file is ready.
 export async function openInNewTab(path, auth = "admin") {
   const win = window.open("about:blank", "_blank");
   try {
+    if (win) showLoading(win, path.endsWith("/card.pdf") ? "ID card" : path.includes("/receipts/") ? "receipt" : "document");
     const blob = await apiBlob(path, { auth });
     const url = URL.createObjectURL(blob);
     if (win) win.location.href = url;

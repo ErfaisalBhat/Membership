@@ -320,6 +320,7 @@ function Dashboard() {
   const [flash, setFlash] = useState("");
   const [error, setError] = useState("");
   const [renewRequest, setRenewRequest] = useState(0);
+  const [opening, setOpening] = useState(""); // the ID card or receipt being prepared
   const planSwitch = usePlanSwitch();
   const { config } = useConfig();
   const member = account.member;
@@ -347,10 +348,13 @@ function Dashboard() {
 
   async function open(path) {
     setError("");
+    setOpening(path);
     try {
       await openInNewTab(path, "member");
     } catch (e) {
       setError(e.message);
+    } finally {
+      setOpening("");
     }
   }
 
@@ -446,8 +450,16 @@ function Dashboard() {
           </div>
 
           <div className="flex shrink-0 flex-col gap-2 sm:flex-row md:flex-col">
-            <button type="button" className={buttonClass.primary} onClick={() => open("/account/card.pdf")}>
-              <Icon name="download" className="h-4 w-4" /> Download ID card
+            <button type="button" className={buttonClass.primary} disabled={!!opening} onClick={() => open("/account/card.pdf")}>
+              {opening === "/account/card.pdf" ? (
+                <>
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" /> Preparing ID card…
+                </>
+              ) : (
+                <>
+                  <Icon name="download" className="h-4 w-4" /> Download ID card
+                </>
+              )}
             </button>
             {/* Memberships that expire: opens the Renewal box (and the payment, once renewal is open). */}
             {member.expiryDate && (
@@ -490,7 +502,8 @@ function Dashboard() {
                         {p.receiptNo ? (
                           <button
                             type="button"
-                            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-brand-700 ring-1 ring-inset ring-brand-200 transition hover:bg-brand-50"
+                            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-brand-700 ring-1 ring-inset ring-brand-200 transition hover:bg-brand-50 disabled:opacity-60"
+                            disabled={!!opening}
                             onClick={() => open(`/account/receipts/${p._id}.pdf`)}
                             title="Download receipt"
                           >
