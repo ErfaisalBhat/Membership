@@ -24,9 +24,11 @@ async function runExpiryJob() {
   );
 
   const maxDays = Math.max(...REMINDER_DAYS);
-  // Not members whose access the admin disabled: they cannot log in to renew.
+  // Not members whose access the admin disabled: they cannot log in to renew. Not imported members
+  // before their re-KYC: they are sent nothing until then.
   const dueSoon = await Member.find({
     status: "ACTIVE",
+    kycPending: { $ne: true },
     ...accessAllowedFilter(),
     expiryDate: { $gte: today, $lte: addDays(today, maxDays) },
   });

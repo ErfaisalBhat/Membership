@@ -7,7 +7,7 @@ import Checkout from "../payments/Checkout";
 import CodeForm from "../ui/CodeForm";
 import StatusBadge from "../ui/StatusBadge";
 import Icon from "../ui/icons";
-import { Alert, Card, Details, Field, Spinner, buttonClass } from "../ui/form";
+import { Alert, Card, Details, Field, Spinner, buttonClass, inputClass } from "../ui/form";
 import { loginNotice, useMemberAuth } from "./MemberAuthContext";
 
 const LOGIN_SERVICES = [
@@ -552,7 +552,9 @@ function Dashboard() {
 // Re-KYC due (Life and Institutional, every 3 years): the account shows only the DigiLocker step
 // until it is done. DigiLocker sends the member back to /account?rekyc=<id>.
 function RekycView() {
-  const { setAccount, logout } = useMemberAuth();
+  const { account, setAccount, logout } = useMemberAuth();
+  // Imported Annual members come here from the payment (PaymentView).
+  const paid = account.rekyc?.pending && account.member.payments?.length > 0;
   const [params, setParams] = useSearchParams();
   const returned = params.get("rekyc") || "";
   const [busy, setBusy] = useState(!!returned);
@@ -591,6 +593,7 @@ function RekycView() {
             <Icon name="shield" />
           </span>
           {error && <Alert>{error}</Alert>}
+          {paid && !error && <Alert kind="success">Payment received. Next, verify with DigiLocker.</Alert>}
           <button type="button" className={`${buttonClass.primary} w-full`} disabled={busy} onClick={start}>
             {busy ? "Please wait…" : "Verify with DigiLocker"}
           </button>
@@ -605,57 +608,109 @@ function RekycView() {
   );
 }
 
-// Life members brought in from the Society's earlier records, right after DigiLocker: their
-// signature, which Aadhaar does not have. The ID card is emailed once it is uploaded.
-function SignatureView() {
+// Annual members brought in from the Society's earlier records: the renewal fee comes first,
+// before DigiLocker. Paying moves the account to the next step.
+function PaymentView() {
+  const { account, setAccount, logout } = useMemberAuth();
+  const { member } = account;
+  return (
+    <div className="mx-auto max-w-md space-y-4 px-4 py-14 sm:px-6">
+      <Card>
+        <Details
+          rows={[
+            ["Name", member.name],
+            ["Membership ID", member.membershipId],
+            ["Membership", member.typeLabel],
+            [member.status === "EXPIRED" ? "Expired on" : "Valid till", formatDate(member.expiryDate)],
+          ]}
+        />
+      </Card>
+      <RenewCard account={account} onUpdated={setAccount} />
+      <p className="text-center text-sm">
+        <button type="button" className="text-slate-500 hover:text-slate-800" onClick={logout}>
+          Log Out
+        </button>
+      </p>
+    </div>
+  );
+}
+
+const FILE_INPUT =
+  "block w-full rounded-md border border-slate-300 bg-white text-sm text-slate-700 file:mr-3 file:border-0 file:border-r file:border-slate-200 file:bg-slate-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-brand-700 hover:file:bg-brand-50";
+
+// Members brought in from the Society's earlier records, right after DigiLocker: their signature
+// (which Aadhaar does not have) and a valid ID card, as on the join form. The membership card is
+// emailed once they are uploaded.
+function DocumentsView() {
   const { setAccount, logout } = useMemberAuth();
-  const [file, setFile] = useState(null);
+  const { config } = useConfig();
+  const [signature, setSignature] = useState(null);
+  const [idProof, setIdProof] = useState(null);
+  const [idProofType, setIdProofType] = useState("");
   const [preview, setPreview] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [errors, setErrors] = useState({});
 
   useEffect(() => {
-    if (!file) return setPreview("");
-    const url = URL.createObjectURL(file);
+    if (!signature) return setPreview("");
+    const url = URL.createObjectURL(signature);
     setPreview(url);
     return () => URL.revokeObjectURL(url);
-  }, [file]);
+  }, [signature]);
 
   async function save(e) {
     e.preventDefault();
     setBusy(true);
     setError("");
+    setErrors({});
     try {
       const form = new FormData();
-      form.append("signature", file);
-      const data = await api("/account/signature", { method: "POST", form, auth: "member" });
+      form.append("idProofType", idProofType);
+      form.append("signature", signature);
+      form.append("idProof", idProof);
+      const data = await api("/account/documents", { method: "POST", form, auth: "member" });
       setAccount((a) => ({ ...a, ...data }));
     } catch (err) {
       setError(err.message);
+      setErrors(err.errors || {});
       setBusy(false);
     }
   }
 
   return (
     <div className="mx-auto max-w-md px-4 py-14 sm:px-6">
-      <Card title="Upload your signature">
+      <Card title="Document Upload">
         <form onSubmit={save} className="space-y-4">
           {error && <Alert>{error}</Alert>}
-          <Field label="Signature" htmlFor="signature" required hint="JPG or PNG, up to 5 MB. Printed on the ID card.">
-            <input
-              id="signature"
-              type="file"
-              accept="image/jpeg,image/png"
-              onChange={(e) => setFile(e.target.files[0] || null)}
-              className="block w-full rounded-md border border-slate-300 bg-white text-sm text-slate-700 file:mr-3 file:border-0 file:border-r file:border-slate-200 file:bg-slate-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-brand-700 hover:file:bg-brand-50"
-            />
+          <Field label="Signature" htmlFor="signature" required error={errors["documents.signature"]} hint="JPG or PNG, up to 5 MB. Printed on the ID card.">
+            <input id="signature" type="file" accept="image/jpeg,image/png" onChange={(e) => setSignature(e.target.files[0] || null)} className={FILE_INPUT} />
           </Field>
           {preview && (
             <div className="flex h-24 items-center justify-center rounded-md border border-slate-200 bg-white p-3">
               <img src={preview} alt="Your signature" className="max-h-full max-w-full object-contain" />
             </div>
           )}
-          <button type="submit" className={`${buttonClass.primary} w-full`} disabled={busy || !file}>
+          <Field label="Type of ID Card" htmlFor="idProofType" required error={errors.idProofType}>
+            <select id="idProofType" className={inputClass(errors.idProofType)} value={idProofType} onChange={(e) => setIdProofType(e.target.value)}>
+              <option value="">Select…</option>
+              {(config?.idProofTypes || []).map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Valid ID Card" htmlFor="idProof" required error={errors["documents.idProof"]} hint="JPG, PNG or PDF, up to 5 MB.">
+            <input
+              id="idProof"
+              type="file"
+              accept="image/jpeg,image/png,application/pdf"
+              onChange={(e) => setIdProof(e.target.files[0] || null)}
+              className={FILE_INPUT}
+            />
+          </Field>
+          <button type="submit" className={`${buttonClass.primary} w-full`} disabled={busy || !signature || !idProofType || !idProof}>
             {busy ? "Please wait…" : "Save and get my ID card"}
           </button>
         </form>
@@ -674,8 +729,10 @@ export default function AccountPage() {
   if (status === "checking") return <Spinner label="Checking your session…" />;
   if (status !== "in") return <LoginView />;
   if (choosingPlan && account?.plans?.length > 1) return <PlanChooser />;
+  // Steps of members brought in from the earlier records (backend members/importSteps.js).
+  if (account?.member?.nextStep === "PAYMENT") return <PaymentView key={account.member._id} />;
   if (account?.rekyc?.required) return <RekycView key={account.member._id} />;
-  if (account?.member?.signatureNeeded) return <SignatureView key={account.member._id} />;
+  if (account?.member?.nextStep === "DOCUMENTS") return <DocumentsView key={account.member._id} />;
   // key: switching plans starts the page afresh (photo, renewal box).
   return <Dashboard key={account.member._id} />;
 }

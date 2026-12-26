@@ -1,6 +1,6 @@
 const { MEMBERSHIP_TYPES } = require("../config/membership");
 const { todayIST } = require("../shared/dates");
-const { rekycInfo, rekycRequired, signatureNeeded } = require("./rekyc");
+const { rekycInfo, rekycRequired } = require("./rekyc");
 
 // The nightly job flips ACTIVE -> EXPIRED; this covers the gap until it runs.
 function effectiveStatus(member) {
@@ -45,7 +45,6 @@ function serializeOwnMember(member) {
   delete o.secretarySignature;
   delete o.source;
   delete o.kycMismatch;
-  o.signatureNeeded = signatureNeeded(member);
   o.planHistory = (o.planHistory || []).map(({ verifyToken, ...p }) => p);
   o.payments = (o.payments || []).map((p) => ({
     _id: p._id,

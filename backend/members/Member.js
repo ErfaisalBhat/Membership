@@ -43,7 +43,7 @@ const memberSchema = new mongoose.Schema(
     // changed on this record (POST /api/members/:id/change-plan); the old one goes to planHistory.
     // (People registered earlier may still have one record per plan.)
     email: { ...personFields.email, index: true },
-    // The Society's old records do not always have a mobile number (members/importLife.js).
+    // The Society's old records do not always have a mobile number (members/importMembers.js).
     whatsapp: { ...personFields.whatsapp, required() { return this.source !== "IMPORT"; } },
 
     // Never used by another member, nor an ID retired by a plan change (members.routes.js idProblem).
@@ -58,7 +58,7 @@ const memberSchema = new mongoose.Schema(
     accessDisabled: { type: Boolean, default: false, index: true },
 
     // ADMIN = registered by the admin; ONLINE = joined and paid on the website;
-    // IMPORT = an earlier Life member brought in from the Society's records (members/importLife.js).
+    // IMPORT = an earlier member brought in from the Society's records (members/importMembers.js).
     source: { type: String, enum: ["ADMIN", "ONLINE", "IMPORT"], default: "ADMIN" },
 
     joinDate: { type: Date, required: true },

@@ -61,7 +61,7 @@ function validationFailed(res, errors) {
 
 const ID_TAKEN = "This membership ID is already used, or was used before by a plan that was changed.";
 
-// Imported Life members (members/importLife.js) are sent nothing until they have verified.
+// Imported members (members/importMembers.js) are sent nothing until they have verified.
 const KYC_PENDING = "This imported member has not done re-KYC yet. No email is sent and the plan cannot be changed until they verify through DigiLocker.";
 
 // One person (email) = one member = one plan = one membership ID.
@@ -308,7 +308,8 @@ router.post("/:id/renew", async (req, res) => {
   const entry = await addPayment(member, { kind: "RENEWAL", ...payment, periodFrom, periodTo });
   await member.save();
 
-  const email = await trySend(() => sendCardEmail(member, "renewal", { payment: entry }));
+  // Imported and not verified yet: the card and receipt are emailed after their re-KYC.
+  const email = member.kycPending ? null : await trySend(() => sendCardEmail(member, "renewal", { payment: entry }));
   res.json({ member: serializeMember(member), email });
 });
 

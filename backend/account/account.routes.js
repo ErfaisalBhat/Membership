@@ -6,10 +6,12 @@ const PaymentOrder = require("../payments/PaymentOrder");
 const { normalizeEmail, isValidEmail, validateSelfUpdate } = require("../members/validateMember");
 const { serializeOwnMember, effectiveStatus, typeLabel } = require("../members/serialize");
 const { renewalInfo } = require("../members/renewal");
-const { rekycRequired, signatureNeeded } = require("../members/rekyc");
+const { rekycRequired } = require("../members/rekyc");
+const { nextStep } = require("../members/importSteps");
 const { applyRekyc } = require("../members/rekycUpdate");
 const { samePerson } = require("../members/sameName");
 const { isoDate } = require("../shared/dates");
+const { ID_PROOF_TYPES } = require("../config/membership");
 const digilocker = require("../digilocker/service");
 const { MESSAGES: DIGILOCKER_MESSAGES } = require("../digilocker/errors");
 const { createCode, checkCode, CODE_MINUTES } = require("../auth/otp");
@@ -59,7 +61,7 @@ async function plansOf(email) {
 }
 
 async function accountResponse(member) {
-  const own = serializeOwnMember(member);
+  const own = { ...serializeOwnMember(member), nextStep: nextStep(member) };
   return {
     member: own,
     renewal: renewalInfo(member),
@@ -104,20 +106,21 @@ router.post("/verify", loginLimiter, async (req, res) => {
 
 router.use(requireMember);
 
-// Re-KYC due (members/rekyc.js): the member can only see their account state, do the re-KYC,
-// switch plan, log out, or finish a payment they already made. Everything else is refused.
-const REKYC_OPEN = [/^\/logout$/, /^\/switch$/, /^\/rekyc\//, /^\/orders\/[^/]+\/confirm$/];
+// Re-KYC due (members/rekyc.js), or steps an imported member still has to do in order
+// (members/importSteps.js): the member can only see their account state, do that step, switch
+// plan, log out, or finish a payment they already made. Everything else is refused.
+const ALWAYS_OPEN = [/^\/logout$/, /^\/switch$/, /^\/orders\/[^/]+\/confirm$/];
+const STEPS = {
+  PAYMENT: { open: /^\/renew\/checkout$/, message: "Please pay the renewal fee to continue." },
+  REKYC: { open: /^\/rekyc\//, message: "Please verify your identity through DigiLocker to continue." },
+  // /rekyc/ too: the DigiLocker page may be loaded again after it was done.
+  DOCUMENTS: { open: /^\/(documents$|rekyc\/)/, message: "Please upload your signature and ID card to continue." },
+};
 router.use((req, res, next) => {
-  const open = req.path === "/me" ? req.method === "GET" : REKYC_OPEN.some((rx) => rx.test(req.path));
-  if (open) return next();
-  if (rekycRequired(req.member)) {
-    return res.status(403).json({ code: "REKYC_REQUIRED", message: "Please verify your identity through DigiLocker to continue." });
-  }
-  // Imported members, after DigiLocker: their signature is the last step before the account opens.
-  if (req.path !== "/signature" && signatureNeeded(req.member)) {
-    return res.status(403).json({ code: "SIGNATURE_REQUIRED", message: "Please upload your signature to continue." });
-  }
-  next();
+  const step = nextStep(req.member);
+  const open = req.path === "/me" ? req.method === "GET" : ALWAYS_OPEN.some((rx) => rx.test(req.path));
+  if (!step || open || STEPS[step].open.test(req.path)) return next();
+  res.status(403).json({ code: `${step}_REQUIRED`, message: STEPS[step].message });
 });
 
 const rekycLimiter = rateLimit({
@@ -170,7 +173,7 @@ router.post("/rekyc/complete", rekycLimiter, async (req, res) => {
 
   // An imported member has no earlier Aadhaar here, so the name must be the one in the Society's
   // records. If it is really them (e.g. the old list is misspelt), the office corrects the name
-  // in the file and runs members/importLife.js again; the attempt is shown on the member's page.
+  // in the file and runs members/importMembers.js again; the attempt is shown on the member's page.
   if (member.kycPending) {
     const onRecord = { name: member.name, dob: isoDate(member.dob) };
     const onAadhaar = { name: aadhaar.name, dob: (aadhaar.record.aadhaar && aadhaar.record.aadhaar.dob) || "" };
@@ -197,21 +200,29 @@ router.post("/rekyc/complete", rekycLimiter, async (req, res) => {
   res.json(await accountResponse(member));
 });
 
-// POST /api/account/signature (multipart: signature) — an imported member's signature, asked for
-// once after their DigiLocker check. The ID card is now complete, so this is when it is emailed:
-// the first email they get apart from login codes.
-router.post("/signature", rekycLimiter, memberUpload, async (req, res) => {
+// POST /api/account/documents (multipart: signature, idProof, idProofType) — an imported member's
+// signature and ID card, asked for once after their DigiLocker check. The membership card is now
+// complete, so this is when it is emailed (with the receipt, if they paid a renewal): the first
+// email they get apart from login codes.
+router.post("/documents", rekycLimiter, memberUpload, async (req, res) => {
   const member = req.member;
-  if (!signatureNeeded(member)) return res.json(await accountResponse(member)); // already uploaded
-  const { signature } = pickFiles(req.files);
-  if (!signature) return res.status(400).json({ message: "Choose an image of your signature." });
-  const files = { signature };
-  const errors = await checkFileContents(files);
-  if (Object.keys(errors).length) return res.status(400).json({ message: Object.values(errors).join(" ") });
+  if (nextStep(member) !== "DOCUMENTS") return res.json(await accountResponse(member)); // already uploaded
+  const { signature, idProof } = pickFiles(req.files);
+  const idProofType = String((req.body && req.body.idProofType) || "");
+  const errors = {};
+  if (!signature) errors["documents.signature"] = "This document is required.";
+  if (!ID_PROOF_TYPES.includes(idProofType)) errors.idProofType = "Select the type of ID card.";
+  if (!idProof) errors["documents.idProof"] = "This document is required.";
+  const files = { ...(signature ? { signature } : {}), ...(idProof ? { idProof } : {}) };
+  Object.assign(errors, await checkFileContents(files));
+  if (Object.keys(errors).length) return res.status(400).json({ message: "Please correct the highlighted fields.", errors });
   await saveUploads(files, { label: `${member.membershipId} ${member.name}` });
   member.set("documents.signature", toStoredFile(signature));
+  member.set("documents.idProof", toStoredFile(idProof));
+  member.idProofType = idProofType;
   await member.save();
-  await trySend(() => sendCardEmail(member, "resend"));
+  const paid = member.payments[member.payments.length - 1];
+  await trySend(() => sendCardEmail(member, paid ? "renewal" : "resend", { payment: paid || null }));
   res.json(await accountResponse(member));
 });
 

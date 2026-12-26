@@ -1,16 +1,19 @@
-// Brings the Society's earlier Life members into the portal from a CSV file, keeping the
-// membership IDs they already have. No email is sent, to anyone.
+// Brings the Society's earlier members into the portal from a CSV file, one plan per file, keeping
+// the membership IDs they already have. No email is sent, to anyone.
 //
-//   npm run import-life -- /path/to/life-members.csv            checks the file, saves nothing
-//   npm run import-life -- /path/to/life-members.csv --save     saves the members
+//   npm run import-life -- /path/to/life-members.csv              checks the file, saves nothing
+//   npm run import-life -- /path/to/life-members.csv --save       saves the members
+//   npm run import-annual -- /path/to/annual-members.csv [--save] the same for Annual members
 //
 // The first row holds the headings: Membership ID, Name, Email, Date of Joining, and if you have
 // them Mobile and Date of Birth. Dates are day/month/year. Other columns are ignored.
 //
 // Imported members are in the public members directory at once and can log in with their email.
 // They are "re-KYC pending" (Member.kycPending) whatever their joining date: after login they can
-// only verify through DigiLocker, which fills in their details, and then upload their signature.
-// Only then is their ID card emailed (account/account.routes.js).
+// only do the steps in members/importSteps.js. Annual members first pay the renewal fee; then
+// DigiLocker fills in their details; then they upload their signature and ID card. Only then is
+// their membership card emailed. An Annual membership is valid for 12 months from the date of
+// joining, so older ones are imported as expired, until they pay.
 //
 // Rows that cannot be imported are listed with the reason, also in "<file>-problems.csv" next to
 // the file. The same file can be run again after corrections: members who have not verified yet
@@ -28,13 +31,17 @@ const Application = require("../join/Application");
 const { normalizeMembershipId, membershipIdProblem } = require("./membershipId");
 const { normalizeEmail, isValidEmail, normalizeMobile } = require("./validateMember");
 const { personNameCase, withoutTitles } = require("../shared/nameCase");
-const { parseDateOnly, todayIST, isoDate } = require("../shared/dates");
+const { parseDateOnly, todayIST, isoDate, computeExpiry } = require("../shared/dates");
+const { MEMBERSHIP_TYPES } = require("../config/membership");
 const { cell } = require("../shared/csv");
 const { loadSecretarySignature, currentSecretarySignature } = require("../settings/secretarySignature");
 
+// The plan of the file, from the npm command (package.json).
+const PLANS = { life: "LIFE", annual: "ANNUAL" };
+
 // Headings, written in small letters without spaces or symbols.
 const COLUMNS = {
-  membershipId: ["membershipid", "membershipno", "membershipnumber", "memberid", "memberno", "membernumber", "lifemembershipid", "lifemembershipno", "lifemembershipnumber", "lmno", "lmid", "id"],
+  membershipId: ["membershipid", "membershipno", "membershipnumber", "memberid", "memberno", "membernumber", "lifemembershipid", "lifemembershipno", "lifemembershipnumber", "lmno", "lmid", "annualmembershipid", "annualmembershipno", "annualmembershipnumber", "amno", "amid", "id"],
   name: ["name", "membername", "fullname", "nameofmember", "nameofthemember"],
   email: ["email", "emailid", "emailaddress", "mail", "mailid"],
   joinDate: ["dateofjoining", "joiningdate", "joindate", "joined", "doj", "dateofmembership", "membershipdate", "membersince", "dateofregistration", "registrationdate"],
@@ -127,7 +134,7 @@ const showDate = (d) => (d ? `${isoDate(d).slice(8)} ${MONTHS[d.getUTCMonth()].r
 class FileProblem extends Error {}
 
 // The file's members: [{ line, cells, membershipId, name, email, joinDate, whatsapp, dob, problems, notes }]
-function readMembers(file) {
+function readMembers(file, type) {
   if (/\.xlsx?$/i.test(file)) throw new FileProblem('This is an Excel file. In Excel choose File > Save As > "CSV UTF-8 (Comma delimited)" and use that file.');
   if (!fs.existsSync(file)) throw new FileProblem(`File not found: ${file}`);
   const rows = parseCsv(decode(fs.readFileSync(file)));
@@ -149,6 +156,9 @@ function readMembers(file) {
     const membershipId = normalizeMembershipId(get("membershipId"));
     if (!membershipId) problems.push("No membership ID");
     else if (membershipIdProblem(membershipId)) problems.push(`Membership ID "${membershipId}": ${membershipIdProblem(membershipId)}`);
+    // The wrong file for this command would give everyone in it the wrong plan.
+    const other = Object.values(MEMBERSHIP_TYPES).find((t) => t !== MEMBERSHIP_TYPES[type] && new RegExp(`^${t.idPrefix}\\d+$`).test(membershipId));
+    if (other) problems.push(`${membershipId} is an ID of a ${other.label}, not of a ${MEMBERSHIP_TYPES[type].label}`);
 
     // Saved without Dr., Er., Mr. … "Late" is not dropped: the person would become an active member.
     const name = personNameCase(withoutTitles(get("name")));
@@ -205,8 +215,8 @@ function readMembers(file) {
 
 // Sorts the rows into new members, imported ones still to verify (updated), and ones already
 // verified (left alone); rows that clash with the portal get a problem.
-async function plan(rows) {
-  const saved = await Member.find({}, "membershipId planHistory.membershipId email source kycPending").lean();
+async function compare(rows, type) {
+  const saved = await Member.find({}, "membershipId membershipType planHistory.membershipId email source kycPending").lean();
   const byId = new Map(saved.map((m) => [m.membershipId, m]));
   const byEmail = new Map(saved.map((m) => [m.email, m]));
   const retired = new Set(saved.flatMap((m) => (m.planHistory || []).map((p) => p.membershipId)));
@@ -215,13 +225,13 @@ async function plan(rows) {
   const result = { create: [], update: [], verified: [] };
   for (const row of rows) {
     const current = byId.get(row.membershipId);
-    if (current && current.source === "IMPORT" && !current.kycPending) {
+    if (current && current.source === "IMPORT" && current.membershipType === type && !current.kycPending) {
       row.problems = [];
       row.notes = [];
       result.verified.push(row);
       continue;
     }
-    const mine = current && current.source === "IMPORT" ? current : null;
+    const mine = current && current.source === "IMPORT" && current.membershipType === type ? current : null;
     if (current && !mine) row.problems.push(`The membership ID ${row.membershipId} already belongs to a member in the portal`);
     if (retired.has(row.membershipId)) row.problems.push(`The membership ID ${row.membershipId} was used before by a plan that was changed`);
     const sameEmail = row.email && byEmail.get(row.email);
@@ -236,9 +246,16 @@ async function plan(rows) {
   return result;
 }
 
+// The first period, from the date of joining; it counts until a payment is recorded.
+function validity(type, joinDate) {
+  const expiryDate = computeExpiry(joinDate, MEMBERSHIP_TYPES[type].validityMonths); // null = lifetime
+  const expired = !!expiryDate && expiryDate < todayIST();
+  return { expiryDate, status: expired ? "EXPIRED" : "ACTIVE", statusReason: expired ? "Membership period ended" : "" };
+}
+
 const details = (row) => ({ name: row.name, email: row.email, joinDate: row.joinDate, planStartDate: row.joinDate });
 
-async function saveAll({ create, update }) {
+async function saveAll({ create, update }, type) {
   const done = { created: 0, updated: 0 };
   const attempt = async (row, count, save) => {
     try {
@@ -251,11 +268,11 @@ async function saveAll({ create, update }) {
     await attempt(row, "created", async () => {
       await new Member({
         ...details(row),
-        membershipType: "LIFE",
+        ...validity(type, row.joinDate),
+        membershipType: type,
         membershipId: row.membershipId,
         whatsapp: row.whatsapp,
         dob: row.dob,
-        status: "ACTIVE",
         source: "IMPORT",
         kycPending: true,
         showInPublicList: true, // in the members directory at once, like every new member
@@ -270,6 +287,7 @@ async function saveAll({ create, update }) {
       const member = await Member.findOne({ _id: id, kycPending: true });
       if (!member) return false;
       member.set(details(row));
+      if (!member.payments.length && member.status !== "INACTIVE") member.set(validity(type, row.joinDate));
       if (row.whatsapp) member.whatsapp = row.whatsapp;
       if (row.dob) member.dob = row.dob;
       if (!member.isModified()) return false;
@@ -295,31 +313,39 @@ function writeProblems(file, heading, rows) {
 }
 
 async function main() {
-  const args = process.argv.slice(2);
+  const [plan, ...args] = process.argv.slice(2);
+  const type = Object.hasOwn(PLANS, plan || "") ? PLANS[plan] : "";
+  if (!type) throw new FileProblem("Usage: npm run import-life -- /path/to/file.csv [--save]   (or import-annual)");
+  const label = MEMBERSHIP_TYPES[type].label;
   const save = args.includes("--save");
   const unknown = args.filter((a) => a.startsWith("--") && a !== "--save");
   const [given, ...extra] = args.filter((a) => !a.startsWith("--"));
   if (!given || extra.length || unknown.length) {
     throw new FileProblem(
-      `${unknown.length ? `Unknown option ${unknown[0]}. ` : ""}Usage: npm run import-life -- /path/to/life-members.csv [--save]\n` +
+      `${unknown.length ? `Unknown option ${unknown[0]}. ` : ""}Usage: npm run import-${plan} -- /path/to/${plan}-members.csv [--save]\n` +
         `Headings in the file: ${Object.values(REQUIRED).join(", ")} (and Mobile, Date of Birth if you have them).`
     );
   }
   // npm runs this in the backend folder; a relative path is meant from where the command was typed.
   const file = path.resolve(process.env.INIT_CWD || process.cwd(), given);
-  const { heading, members } = readMembers(file);
+  const { heading, members } = readMembers(file, type);
   if (!members.length) throw new FileProblem("The file has headings but no members.");
 
   await connectDB();
   await loadSecretarySignature();
-  const planned = await plan(members);
-  const done = save ? await saveAll(planned) : null;
+  const planned = await compare(members, type);
+  const done = save ? await saveAll(planned, type) : null;
 
   const problems = members.filter((m) => m.problems.length);
   const noted = members.filter((m) => m.notes.length && !m.problems.length);
 
-  console.log(`\n${members.length} member(s) in the file.`);
-  const sample = members.filter((m) => !m.problems.length).slice(0, 5);
+  console.log(`\n${members.length} ${label}(s) in the file.`);
+  const good = members.filter((m) => !m.problems.length);
+  const expired = good.filter((m) => validity(type, m.joinDate).status === "EXPIRED").length;
+  if (MEMBERSHIP_TYPES[type].validityMonths && good.length) {
+    console.log(`12 months from the date of joining: ${expired} expired, ${good.length - expired} still valid. All pay the renewal fee when they log in.`);
+  }
+  const sample = good.slice(0, 5);
   if (sample.length && !save) {
     console.log("\nPlease check that the first ones were read correctly:");
     for (const m of sample) console.log(`  ${m.membershipId} | ${m.name} | ${m.email} | joined ${showDate(m.joinDate)} | mobile ${m.whatsapp || "-"} | born ${showDate(m.dob)}`);
@@ -344,9 +370,9 @@ async function main() {
 
   console.log("");
   if (save) {
-    console.log(`Saved: ${done.created} new Life member(s), ${done.updated} corrected.`);
+    console.log(`Saved: ${done.created} new ${label}(s), ${done.updated} corrected.`);
   } else {
-    console.log(`Ready to save: ${planned.create.length} new Life member(s). Already imported, corrected if the file differs: ${planned.update.length}.`);
+    console.log(`Ready to save: ${planned.create.length} new ${label}(s). Already imported, corrected if the file differs: ${planned.update.length}.`);
   }
   if (planned.verified.length) console.log(`Already done with re-KYC, not touched: ${planned.verified.length}.`);
   if (problems.length) console.log(`Not imported: ${problems.length}. The list is in ${out}`);

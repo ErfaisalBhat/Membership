@@ -9,11 +9,12 @@ const { todayIST, addDays, addMonths } = require("../shared/dates");
 // The last KYC is the latest of: the last re-KYC, the Aadhaar check on the join form, the
 // start of the current plan (an upgrade to Life starts the count again) and the joining date.
 //
-// Life members imported from the Society's old records (Member.kycPending, members/importLife.js)
-// have had no KYC here: theirs is due from the day they were imported, whatever the joining date.
+// Members imported from the Society's old records (Member.kycPending, members/importMembers.js)
+// have had no KYC here: theirs is due from the day they were imported, whatever the plan and the
+// joining date. After it, the 3-yearly one only applies to the plans above.
 
 const appliesTo = (member) => !!member && REKYC_TYPES.includes(member.membershipType);
-const isPending = (member) => appliesTo(member) && !!member.kycPending;
+const isPending = (member) => !!member && !!member.kycPending;
 
 function lastKycDate(member) {
   const checks = member.kycChecks || [];
@@ -30,8 +31,8 @@ function lastKycDate(member) {
 
 // The day re-KYC is due, or null for plans without re-KYC.
 function rekycDueOn(member) {
-  if (!appliesTo(member)) return null;
   if (isPending(member)) return member.createdAt || todayIST();
+  if (!appliesTo(member)) return null;
   const last = lastKycDate(member);
   if (!last) return null;
   const day = new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth(), last.getUTCDate()));
@@ -45,17 +46,9 @@ function rekycRequired(member) {
   return !!due && todayIST() >= due;
 }
 
-// An imported member who has verified but has no signature on record (DigiLocker has none): they
-// upload it next, and only then is the ID card complete, emailed and open for download.
-function signatureNeeded(member) {
-  if (!member || member.source !== "IMPORT" || rekycRequired(member)) return false;
-  const signature = member.documents && member.documents.signature;
-  return !(signature && signature.filename);
-}
-
 // For the member's account and the admin.
 function rekycInfo(member) {
-  if (!appliesTo(member)) return null;
+  if (!appliesTo(member) && !isPending(member)) return null;
   const checks = member.kycChecks || [];
   return {
     required: rekycRequired(member),
@@ -73,10 +66,10 @@ function rekycDueFilter() {
   const before = addDays(addMonths(todayIST(), -REKYC_YEARS * 12), 1);
   const notAfter = (field) => ({ $or: [{ [field]: null }, { [field]: { $lt: before } }] });
   return {
-    membershipType: { $in: REKYC_TYPES },
     $or: [
       { kycPending: true },
       {
+        membershipType: { $in: REKYC_TYPES },
         joinDate: { $lt: before },
         $and: [
           notAfter("planStartDate"),
@@ -88,4 +81,4 @@ function rekycDueFilter() {
   };
 }
 
-module.exports = { rekycDueOn, rekycRequired, signatureNeeded, rekycInfo, rekycDueFilter, lastKycDate };
+module.exports = { rekycDueOn, rekycRequired, rekycInfo, rekycDueFilter, lastKycDate };

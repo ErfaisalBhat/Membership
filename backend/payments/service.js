@@ -231,7 +231,9 @@ async function activateOrder(orderId, { paymentId = "", method = "" } = {}) {
     order.periodFrom = periodFrom;
     order.periodTo = periodTo;
     await order.save();
-    await trySend(() => sendCardEmail(member, "renewal", { payment: entry }));
+    // Imported members get this email, with the receipt, once they have also done re-KYC
+    // (members/importSteps.js).
+    if (!member.kycPending) await trySend(() => sendCardEmail(member, "renewal", { payment: entry }));
     return order;
   } catch (err) {
     // Put the order back so the webhook or the admin can retry; the money was received.

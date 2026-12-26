@@ -9,7 +9,8 @@
     "start": "node server.js",
     "create-admin": "node auth/createAdmin.js",
     "drive-migrate": "node documents/migrateToDrive.js",
-    "import-life": "node members/importLife.js"
+    "import-life": "node members/importMembers.js life",
+    "import-annual": "node members/importMembers.js annual"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

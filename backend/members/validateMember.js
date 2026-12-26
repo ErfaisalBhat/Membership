@@ -201,7 +201,8 @@ function validateMember(input, { files = {}, existing = null, mode = "admin", aa
     // Not asked from institutions; ones registered when it was keep what they chose.
     data.idProofType = (existing && existing.idProofType) || "";
   } else {
-    data.idProofType = aadhaarVerified ? "Aadhaar" : s(input.idProofType);
+    // Imported members verified through DigiLocker also uploaded an ID card: its type is kept.
+    data.idProofType = aadhaarVerified ? (existing && existing.idProofType) || "Aadhaar" : s(input.idProofType);
     if (!ID_PROOF_TYPES.includes(data.idProofType)) errors.idProofType = "Select the type of ID card.";
   }
 

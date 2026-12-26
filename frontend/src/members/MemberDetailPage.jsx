@@ -266,7 +266,9 @@ export default function MemberDetailPage() {
                 <span className="font-semibold">
                   {member.rekyc.pending ? "Imported, re-KYC pending:" : `Re-KYC due since ${formatDate(member.rekyc.dueOn)}:`}
                 </span>{" "}
-                the member can only log in to verify through DigiLocker, and the ID card does not verify until then.
+                {member.rekyc.pending && member.expiryDate && !member.payments.length
+                  ? "after login the member first pays the renewal fee, then verifies through DigiLocker. The ID card does not verify until then."
+                  : "the member can only log in to verify through DigiLocker, and the ID card does not verify until then."}
               </p>
             )}
             {member.rekyc?.pending && member.kycMismatch?.at && (
