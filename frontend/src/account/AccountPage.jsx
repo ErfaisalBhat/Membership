@@ -515,7 +515,10 @@ function Dashboard() {
                 ["Phone Number", member.whatsapp],
                 ...(isInstitution
                   ? [["Authorized contact person", member.contactPerson], ...(member.pan?.number ? [["PAN", member.pan.number]] : [])]
-                  : [["Date of birth", formatDate(member.dob)]]),
+                  : [
+                      ["Father's / Husband's name", member.fatherName],
+                      ["Date of birth", formatDate(member.dob)],
+                    ]),
                 ["Address", [a.line1, a.line2, a.city, a.state && `${a.state} – ${a.pincode}`].filter(Boolean).join(", ")],
                 ["Affiliation", member.affiliated ? [af.designation, af.department, af.institution].filter(Boolean).join(", ") : "Not affiliated"],
               ]}

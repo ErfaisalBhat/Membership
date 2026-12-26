@@ -59,10 +59,11 @@ function Sidebar({ pending, collapsed = false, onToggle }) {
       </div>
       <nav className="flex-1 space-y-0.5" aria-label="Admin">
         <NavItem to="/admin" end icon="dashboard" label="Dashboard" collapsed={collapsed} />
-        <NavItem to="/admin/members/new" icon="plus" label="Add Members" collapsed={collapsed} />
         <NavItem to="/admin/applications" icon="inbox" label="Approvals" collapsed={collapsed} badge={pending} />
         <NavItem to="/admin/members" icon="users" label="Members" collapsed={collapsed} exclude="/admin/members/new" />
-        <NavItem to="/admin/fees" icon="id" label="Fees" collapsed={collapsed} />      </nav>
+        <NavItem to="/admin/members/new" icon="plus" label="Add Members" collapsed={collapsed} />
+        <NavItem to="/admin/fees" icon="id" label="Fees" collapsed={collapsed} />
+      </nav>
       <div className="border-t border-white/10 py-3">
         <NavItem to="/admin/password" icon="key" label="Change password" collapsed={collapsed} />
       </div>
