@@ -22,13 +22,34 @@ function idInUse(id, exceptId = null) {
   });
 }
 
+// The highest number used with this prefix, by a member now or by a plan that was changed
+// (0 when none). Only IDs that are the prefix and a number count, e.g. LM0008.
+async function highestNumber(prefix) {
+  const re = new RegExp(`^${prefix}(\\d{1,15})$`);
+  const members = await Member.find({ $or: [{ membershipId: re }, { "planHistory.membershipId": re }] })
+    .select("membershipId planHistory.membershipId")
+    .lean();
+  let highest = 0;
+  for (const m of members) {
+    for (const id of [m.membershipId, ...(m.planHistory || []).map((p) => p.membershipId)]) {
+      const match = re.exec(id || "");
+      if (match) highest = Math.max(highest, Number(match[1]));
+    }
+  }
+  return highest;
+}
+
 // The plan's prefix (config/membership.js) and that plan's own running number
 // (counter "member-no-<prefix>"): AM0001, AM0002 … next to HM0001, EM0001 …
 // Members registered before this kept their old ID (AM00002, ORG-2026-000123).
-// The admin can also type an ID by hand; a number already taken that way is skipped.
+// The admin can also type an ID by hand: the next number always follows the highest one used, so
+// gaps are never filled (LM0001, LM0005, LM0008 -> LM0009).
 async function nextMembershipId(membershipType) {
   const type = MEMBERSHIP_TYPES[membershipType];
   if (!type || !type.idPrefix) throw new Error(`No ID prefix for membership type ${membershipType}`);
+  // Only ever raises the counter, so a number that was given once is not given again.
+  const highest = await highestNumber(type.idPrefix);
+  await Counter.updateOne({ _id: `member-no-${type.idPrefix}` }, { $max: { seq: highest } }, { upsert: true });
   for (;;) {
     const id = `${type.idPrefix}${String(await nextSeq(`member-no-${type.idPrefix}`)).padStart(4, "0")}`;
     if (!(await idInUse(id))) return id;
