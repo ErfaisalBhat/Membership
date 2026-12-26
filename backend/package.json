@@ -10,7 +10,8 @@
     "create-admin": "node auth/createAdmin.js",
     "drive-migrate": "node documents/migrateToDrive.js",
     "import-life": "node members/importMembers.js life",
-    "import-annual": "node members/importMembers.js annual"
+    "import-annual": "node members/importMembers.js annual",
+    "import-conference": "node members/importMembers.js conference"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

@@ -4,15 +4,16 @@
 //   npm run import-life -- /path/to/life-members.csv              checks the file, saves nothing
 //   npm run import-life -- /path/to/life-members.csv --save       saves the members
 //   npm run import-annual -- /path/to/annual-members.csv [--save] the same for Annual members
+//   npm run import-conference -- /path/to/file.csv [--save]       the same for Conference members
 //
 // The first row holds the headings: Membership ID, Name, Email, Date of Joining, and if you have
 // them Mobile and Date of Birth. Dates are day/month/year. Other columns are ignored.
 //
 // Imported members are in the public members directory at once and can log in with their email.
 // They are "re-KYC pending" (Member.kycPending) whatever their joining date: after login they can
-// only do the steps in members/importSteps.js. Annual members first pay the renewal fee; then
+// only do the steps in members/importSteps.js. Annual and Conference members first pay the renewal fee; then
 // DigiLocker fills in their details; then they upload their signature and ID card. Only then is
-// their membership card emailed. An Annual membership is valid for 12 months from the date of
+// their membership card emailed. These memberships are valid for 12 months from the date of
 // joining, so older ones are imported as expired, until they pay.
 //
 // Rows that cannot be imported are listed with the reason, also in "<file>-problems.csv" next to
@@ -37,11 +38,11 @@ const { cell } = require("../shared/csv");
 const { loadSecretarySignature, currentSecretarySignature } = require("../settings/secretarySignature");
 
 // The plan of the file, from the npm command (package.json).
-const PLANS = { life: "LIFE", annual: "ANNUAL" };
+const PLANS = { life: "LIFE", annual: "ANNUAL", conference: "CONFERENCE" };
 
 // Headings, written in small letters without spaces or symbols.
 const COLUMNS = {
-  membershipId: ["membershipid", "membershipno", "membershipnumber", "memberid", "memberno", "membernumber", "lifemembershipid", "lifemembershipno", "lifemembershipnumber", "lmno", "lmid", "annualmembershipid", "annualmembershipno", "annualmembershipnumber", "amno", "amid", "id"],
+  membershipId: ["membershipid", "membershipno", "membershipnumber", "memberid", "memberno", "membernumber", "lifemembershipid", "lifemembershipno", "lifemembershipnumber", "lmno", "lmid", "annualmembershipid", "annualmembershipno", "annualmembershipnumber", "amno", "amid", "conferencemembershipid", "conferencemembershipno", "conferencemembershipnumber", "cmno", "cmid", "id"],
   name: ["name", "membername", "fullname", "nameofmember", "nameofthemember"],
   email: ["email", "emailid", "emailaddress", "mail", "mailid"],
   joinDate: ["dateofjoining", "joiningdate", "joindate", "joined", "doj", "dateofmembership", "membershipdate", "membersince", "dateofregistration", "registrationdate"],
@@ -315,7 +316,7 @@ function writeProblems(file, heading, rows) {
 async function main() {
   const [plan, ...args] = process.argv.slice(2);
   const type = Object.hasOwn(PLANS, plan || "") ? PLANS[plan] : "";
-  if (!type) throw new FileProblem("Usage: npm run import-life -- /path/to/file.csv [--save]   (or import-annual)");
+  if (!type) throw new FileProblem("Usage: npm run import-life -- /path/to/file.csv [--save]   (or import-annual, import-conference)");
   const label = MEMBERSHIP_TYPES[type].label;
   const save = args.includes("--save");
   const unknown = args.filter((a) => a.startsWith("--") && a !== "--save");

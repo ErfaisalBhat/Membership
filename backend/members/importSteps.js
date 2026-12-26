@@ -5,7 +5,7 @@ const { renewalInfo } = require("./renewal");
 // What a member brought in from the Society's old records (members/importMembers.js) still has to
 // do after logging in. One step at a time; the account opens when all are done:
 //
-//   PAYMENT    plans that expire (Annual): pay the renewal fee. Life members have nothing to pay.
+//   PAYMENT    plans that expire (Annual, Conference): pay the renewal fee. Life members have nothing to pay.
 //   REKYC      verify through DigiLocker, which fills in their details (for every other member
 //              too when their 3-yearly re-KYC is due)
 //   DOCUMENTS  upload their signature (DigiLocker has none) and a valid ID card, as on the join form

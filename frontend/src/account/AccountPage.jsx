@@ -608,7 +608,7 @@ function RekycView() {
   );
 }
 
-// Annual members brought in from the Society's earlier records: the renewal fee comes first,
+// Annual and Conference members brought in from the Society's earlier records: the renewal fee comes first,
 // before DigiLocker. Paying moves the account to the next step.
 function PaymentView() {
   const { account, setAccount, logout } = useMemberAuth();
